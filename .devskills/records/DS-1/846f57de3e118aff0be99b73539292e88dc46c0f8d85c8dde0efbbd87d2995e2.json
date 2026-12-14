@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "846f57de3e118aff0be99b73539292e88dc46c0f8d85c8dde0efbbd87d2995e2",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-1",
+  "time": "2026-12-14T23:44:33.147Z",
+  "author": "codex",
+  "snapshot": "0a483ec587a53c1373f529348ab563ff6b132de74dedcd68f784e87e413b6fb8",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "0a483ec587a53c1373f529348ab563ff6b132de74dedcd68f784e87e413b6fb8",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "Чистая проверка check:p0 на Windows x64, Node 26.14.0. 72 основных и 8 пилотных тестов, оба контрольных цикла прошли. Архив rc.4, SHA-256 0386583ad6724d815f1965961b38f8e24a8350650818e35a54ad48cad060435b, содержит CHANGELOG.md, 99 файлов без .devskills. Установленный CLI прочитал Development Skills и ezMD и вернул один реальный отзыв. При подключении третьего тестового проекта сводка показала две записи. Проверены 144 ссылки в документации.",
+      "key": "AC-3/FEEDBACK-1/local/kit"
+    }
+  }
+}

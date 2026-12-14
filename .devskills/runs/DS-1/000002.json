@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "work": "DS-1",
+  "runId": "50407176-c62e-4e19-9e5c-1912ca1f30d2",
+  "profile": "local",
+  "check": "feedback",
+  "time": "2026-12-14T23:43:23.594Z",
+  "mode": "local",
+  "snapshot": "0a483ec587a53c1373f529348ab563ff6b132de74dedcd68f784e87e413b6fb8",
+  "environment": "win32/x64/v26.14.0/0.2.0-rc.4",
+  "command": "c92157cb40812182dbf87459a8080ae92124950a6b0f5aa38789cc0c7755748f",
+  "exitCode": 0,
+  "status": "passed",
+  "detail": "exit 0"
+}

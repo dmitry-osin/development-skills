@@ -1,7 +1,7 @@
 import { assess, type Attempt } from './attempt.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.3'
+export const version = '0.2.0-rc.4'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {

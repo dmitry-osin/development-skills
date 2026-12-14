@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "root": ".",
+  "excludeDirs": [
+    ".idea",
+    "artifacts",
+    "dist",
+    "node_modules",
+    "pilot/node_modules"
+  ],
+  "profiles": [
+    {
+      "id": "local",
+      "cwd": ".",
+      "inputs": [
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "src",
+        "tests",
+        "skills",
+        "examples"
+      ],
+      "guards": [
+        "tests",
+        "tsconfig.json",
+        "package.json",
+        "package-lock.json"
+      ],
+      "checks": [
+        {
+          "id": "feedback",
+          "program": "node",
+          "args": [
+            "--test",
+            "tests/feedback.test.mjs"
+          ],
+          "timeoutSeconds": 90
+        }
+      ]
+    }
+  ]
+}

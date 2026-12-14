@@ -1,0 +1,3 @@
+# Preserve byte-based Development Skills snapshots across Git checkouts.
+* text=auto eol=lf
+/.gitignore text eol=crlf

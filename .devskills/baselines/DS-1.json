@@ -1,0 +1,507 @@
+{
+  "schemaVersion": 1,
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "work": {
+    "schemaVersion": 1,
+    "id": "DS-1",
+    "goal": "Сохранять замечания о Development Skills в проекте и собирать их по явному списку проектов. Применить процесс разработки к самому комплекту.",
+    "paths": [
+      "src/cli/main.ts",
+      "src/core/check.ts",
+      "src/project/feedback.ts",
+      "tests/feedback.test.mjs",
+      "skills/devskills-work/SKILL.md",
+      "skills/devskills-review/SKILL.md",
+      "skills/devskills-audit/SKILL.md",
+      "docs/feedback.md",
+      "docs/contracts.md",
+      "README.md",
+      "CHANGELOG.md",
+      "tools/p0.mjs",
+      "package.json",
+      "package-lock.json",
+      "AGENTS.md"
+    ],
+    "tasks": [
+      {
+        "id": "FEEDBACK-1"
+      }
+    ],
+    "criteria": [
+      {
+        "id": "AC-1",
+        "expected": "Проверить CLI на корректных и ошибочных данных, повторе записи, сборе из нескольких проектов и неизменности проверки, передачи и приёмки.",
+        "checks": [
+          {
+            "task": "FEEDBACK-1",
+            "profile": "local",
+            "check": "feedback",
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "id": "AC-2",
+        "expected": "Три действующих навыка различают наблюдение, дефект и блокировку. Аудит остаётся только для чтения, пустой отчёт не нужен.",
+        "checks": [
+          {
+            "task": "FEEDBACK-1",
+            "profile": "local",
+            "check": "skills",
+            "type": "manual",
+            "procedure": "Проверить инструкции и валидацию навыков, выполнить сценарии с наблюдением, без него и в режиме чтения."
+          }
+        ]
+      },
+      {
+        "id": "AC-3",
+        "expected": "Собственная работа, история версий, сбор замечаний из двух проектов и упакованный CLI проверены.",
+        "checks": [
+          {
+            "task": "FEEDBACK-1",
+            "profile": "local",
+            "check": "kit",
+            "type": "manual",
+            "procedure": "Проверить check:p0, сбор с установленным комплектом, документацию и сохранение обратной связи отдельно от приёмки."
+          }
+        ]
+      }
+    ]
+  },
+  "profiles": [
+    {
+      "id": "local",
+      "cwd": ".",
+      "inputs": [
+        "package.json",
+        "package-lock.json",
+        "tsconfig.json",
+        "src",
+        "tests",
+        "skills",
+        "examples"
+      ],
+      "guards": [
+        "tests",
+        "tsconfig.json",
+        "package.json",
+        "package-lock.json"
+      ],
+      "checks": [
+        {
+          "id": "feedback",
+          "program": "node",
+          "args": [
+            "--test",
+            "tests/feedback.test.mjs"
+          ],
+          "timeoutSeconds": 90
+        }
+      ]
+    }
+  ],
+  "files": [
+    [
+      ".gitattributes",
+      "22b90046b1b2eaa92c04fffb48fe853c646f547bc4a5ee6f4de79bda3b6b5536"
+    ],
+    [
+      ".gitignore",
+      "7f5aec52285c691e858247e962740253f159a877786b5422d0431417fa7dd741"
+    ],
+    [
+      "README.md",
+      "3314bfde8b40dbdd931aa2addb12ef07da80682567c349f58eb31de5fa2a4472"
+    ],
+    [
+      "docs/acceptance.md",
+      "61c8a5c977d586a4690355374f123d59ff4a4521c04490de48862990b1e01ec2"
+    ],
+    [
+      "docs/contracts.md",
+      "b8055d185ba7087e55221c63ce9f0cfffcb61d773206ba1227562dafc90de064"
+    ],
+    [
+      "docs/ezmd-pilot.md",
+      "bd53188b3abe9f3d80ed9576bbaf2aee977afb6b2b9443577381aece271c5feb"
+    ],
+    [
+      "docs/manual.md",
+      "57defd1f2352b78e026aa07c388885034dfd62d8c8b4449cf35e91fd55378b10"
+    ],
+    [
+      "docs/phase-01.md",
+      "2217946bb3c877f026182bf881067b43893e3f1b9ec827fe0adf82d2c52c49f4"
+    ],
+    [
+      "docs/phase-02.md",
+      "6e59103dddab5d2710fc017cd26fa00cdfaeb6b8e9eaa433e33d801c3dd9deb1"
+    ],
+    [
+      "docs/phase-03.md",
+      "f6db70c3b2d5bcaa1299ea2ad8f598d3df4d05b4de90e3c94e47d1af5fe4bd22"
+    ],
+    [
+      "docs/phase-04.md",
+      "20e53b585e65eaf29d8612bce0fbac72a7b2ef044c7f6d565539555a7838d85c"
+    ],
+    [
+      "docs/phase-05.md",
+      "86888748abe2ec902746614dd89ed995a8c4079d2e67559c2ab51e2f2f0c928b"
+    ],
+    [
+      "docs/phase-06.md",
+      "1992604bfa29c50fc8069ca37d478c6077f4ab8cff0a9cf74ab54dcf366ac786"
+    ],
+    [
+      "docs/plan.md",
+      "2f9df4af6a6e9d7a990481d6c5ef8c15eb141ab264e89f07d4fd4b9a78104378"
+    ],
+    [
+      "docs/requirements.md",
+      "59a757740dd364db001d84aa8e7e14c700f6bea7d660c594a1a195e4d314676a"
+    ],
+    [
+      "examples/AGENTS.md.example",
+      "3de67da39ce5f609770e8653a3bb5976cb6bc1d2a03e8d597730882376cf8a42"
+    ],
+    [
+      "examples/FIX-1.json",
+      "1d5a0270f34140078570e47a2cd8d99cd1bb857f06b5b9b40735f8d99866d961"
+    ],
+    [
+      "examples/SAVE-01.json",
+      "468983b7bab1e47d54d6f046409da08398b729e11e603808f5855130503b8bcf"
+    ],
+    [
+      "examples/save/docs/save.md",
+      "a275d81a7a432dc68a8c4260266ab6abd1b030c67e039f71ebb2362520e59851"
+    ],
+    [
+      "examples/save/src/save.mjs",
+      "c850c19882c9a1cccb5d64163bfa63ed4b6b9a00e30d39659dddee8b937df016"
+    ],
+    [
+      "examples/save/tests/mixed.mjs",
+      "ad6322272d3904f5ee7ec112020272f6ef6d17c9cda98d5fa01b2ca8ceaee43e"
+    ],
+    [
+      "examples/save/tools/report.mjs",
+      "f644783c92e2a0d03f6c1ea63b6af3ace4ed49ec19b80eb55fa46b3b5fb5fcd8"
+    ],
+    [
+      "examples/save-fixed.mjs",
+      "5abf2f306ccd564e18f41c321ce58659cd2788701c5ab2b45f3fcdb9cb3df0b5"
+    ],
+    [
+      "examples/save-project.json",
+      "f3c079789be39b0c3e31b91162338bda24adcb6eb540bdfc574f043cf3d00bca"
+    ],
+    [
+      "examples/sessions.md",
+      "80bae11f6e655b729c881e2289f280fcea93c063d267191248b27a62768406dc"
+    ],
+    [
+      "examples/spec/BUG-1.json",
+      "f68e2aac5e966a454f7cb1fea56e22924177e021243b460cd08976b920ccdd0e"
+    ],
+    [
+      "examples/spec/SAVE-01.json",
+      "d99c581ff0a642322fb95c56d5d59a4c49e2a8725ee4e89c92266c586937f832"
+    ],
+    [
+      "examples/spec/SAVE-02.json",
+      "4939fcd245825e1211708bfb448522d43dffb54f2e4f8ddcb65937cd4d619368"
+    ],
+    [
+      "package-lock.json",
+      "83be1b5bff240401df6b5bd1b265f6ac4f34bf5e8028d9e77c76256de3e38d96"
+    ],
+    [
+      "package.json",
+      "220a425b289fc46cba1172d9fdf39f96969900f275a5f0f817625bf5b4f42568"
+    ],
+    [
+      "pilot/.gitignore",
+      "4d56952b0fb13bf8f9b6c13a6d4c34a075bac3af447636a1df4335d7576e2f97"
+    ],
+    [
+      "pilot/README.md",
+      "2c0eb1860484f91b2865a172a1d82e31b888b6501dd211248ba7c304349b14c4"
+    ],
+    [
+      "pilot/backlog/config.yml",
+      "6e27ef41ef662299f4b9b4ea5499b11d8be520bf8bb5f23931aa8073c8c46446"
+    ],
+    [
+      "pilot/backlog/tasks/task-1 - Save-All-различать-полный-и-частичный-успех.md",
+      "c6b601e89b71a2ea273acacf35810491d29a973c83a11593dd2c178277958fa9"
+    ],
+    [
+      "pilot/backlog/tasks/task-2 - Save-All-проверить-нативное-восстановление.md",
+      "c96d927f25973845abd0941026e7b7c5ce506b107cf6592d1532db309b551ea4"
+    ],
+    [
+      "pilot/backlog/tasks/task-3 - Уточнить-контракт-входных-данных-модели.md",
+      "a3eef13822ebe210b046f011ed1aa1a3d288b914b5cb83de1108551863aba55d"
+    ],
+    [
+      "pilot/check.mjs",
+      "1d35caf973da9170fb554e1d8922f37cbf1e06b6e93fd398162450a19e7f0dfa"
+    ],
+    [
+      "pilot/package-lock.json",
+      "746335cc79669b0f407172e0e5f16ccd60ab7b7c41ce385d36da7b92f1411f0c"
+    ],
+    [
+      "pilot/package.json",
+      "c4841bc2e24248f1725784ab16f78f37536635f5f4d986d4c0b72c243732f92a"
+    ],
+    [
+      "pilot/policy.mjs",
+      "38c9a4cee6d652091d57e773c59a732836d5eeda5667cfb31ca6ec5b078a6ae5"
+    ],
+    [
+      "pilot/src/save-all.mjs",
+      "6a111172c115d1bc13c65444015f4ec5b71ad71e8cdd02e9a1ad897a967842ca"
+    ],
+    [
+      "pilot/test/policy.test.mjs",
+      "322a253cf47d68757e1a191fadca155555db4e6c127a28ea59c5af6ae3bd8345"
+    ],
+    [
+      "pilot/test/save-all.test.mjs",
+      "69d545addfeabe40cf064ac61917198fff1ba264550e6602b001789269b2d420"
+    ],
+    [
+      "reports/p0-tests.txt",
+      "631c62e98cc8af563cd37f139409647baf219713453ab76de0a5fb03e63542df"
+    ],
+    [
+      "reports/p0-windows.json",
+      "bec7b5f6f1d32ac19e583450da48804bb4d18ea7d3f33ee81953102a5964079e"
+    ],
+    [
+      "reports/p0-windows.md",
+      "b1fa79d197621594ba82f893fb149d24300fac029316cbf0efde80285f93444d"
+    ],
+    [
+      "reports/p1-board.json",
+      "8551dd0bc0e28989007cf770cd6fbdaccb149804078bc0744bb63d42084fe212"
+    ],
+    [
+      "reports/p1-performance.json",
+      "471992cbf10f5b31376f374918074ac63a90092d5a9c5c64b3b5df9ead12d224"
+    ],
+    [
+      "reports/p1-windows.json",
+      "a1a6fda1e17aa366d7c499be750d41b08598d515cc3953968accb8eacbe27162"
+    ],
+    [
+      "reports/p1-windows.md",
+      "ab3525f6c8e96a96816511f58e7ee5109d237b962b134ebdd37983bac18903bb"
+    ],
+    [
+      "skills/devskills-audit/SKILL.md",
+      "c456daa390d84f29b08b714197d2ecf87d7ff1d88d00da1d4b01ca59f3101848"
+    ],
+    [
+      "skills/devskills-plan/SKILL.md",
+      "3bd054e942b0de7bd4039bc8428634e775e730278a31c796f274982e792f64ea"
+    ],
+    [
+      "skills/devskills-review/SKILL.md",
+      "2de70bce3d910eacfc7983bb318c29a6414f8f279dbcc799c0dc517144388bae"
+    ],
+    [
+      "skills/devskills-spec/SKILL.md",
+      "5bfcb119cb01c86fe224b9bbdbed5a4c2a36b9c7d3b1957913fa8de5ba93b42b"
+    ],
+    [
+      "skills/devskills-work/SKILL.md",
+      "070610104dea484e9e5fdc8383d8f15f50a096e9ef7fd1a1fe7da0b298c07487"
+    ],
+    [
+      "src/cli/main.ts",
+      "6d363ee52ea125fec108eefbac645c0a6d430047f9814b1a64b75493c7e70d57"
+    ],
+    [
+      "src/core/attempt.ts",
+      "19765ceac410e5e8f5202a315e34d735595d841f05716941516df0fafef2eaf1"
+    ],
+    [
+      "src/core/check.ts",
+      "2f27f027a02d5d0fc81bdd1ba70a820c18d9be4f0fe31eed3339340c2893e5e1"
+    ],
+    [
+      "src/core/handoff.ts",
+      "91f8a63c6161c1cde2f34dcd66c4bec84006f273815c250f9e8ff385a7faa3fd"
+    ],
+    [
+      "src/core/model.ts",
+      "fc67fb50c9cd8c32bcf289769433bca2e89bb9ea01110b7805c81fd1981c043f"
+    ],
+    [
+      "src/core/release.ts",
+      "8834dfdbaf7bba81c1acab9a51377688bc762941be2f8ff9f12f474793c86486"
+    ],
+    [
+      "src/core/spec.ts",
+      "9ad0d8f6c1f72c04af240e3659404f2556ec3ecaf9b656bdf9eb6e1514f05b5d"
+    ],
+    [
+      "src/core/tap.ts",
+      "2ed217c5f61bbaf8b5867407a70e9443723731fef8e7af215429a06179afb1ed"
+    ],
+    [
+      "src/project/audit.ts",
+      "8a7782f0851e27485a49f785a74ea3d802d62c6affebc3146b03e8fe4b53f4fe"
+    ],
+    [
+      "src/project/board.ts",
+      "0d53f56e5cbcec0709af27fe1dbd09f8000ae09cdeac7df8097b84c4b841c81b"
+    ],
+    [
+      "src/project/discover.ts",
+      "7091cec3f08d50c3c13b5118f6bb3c7cdc1b02c8e188eecb840e35e54aff244f"
+    ],
+    [
+      "src/project/files.ts",
+      "b4b9bfe421848a1a960ff8977df1e4ba392b23ea5b3abb60b683881995c70d08"
+    ],
+    [
+      "src/project/git.ts",
+      "2e8e10f9af857e3a79e1cc56eed4be6f6e70b36774d75315c0c6b5a7516c73d3"
+    ],
+    [
+      "src/project/import.ts",
+      "4b15561b611b9708986ea18acb4a1579d67969458631bf09090c7efb581cc630"
+    ],
+    [
+      "src/project/install.ts",
+      "f68545efe85bceedd9848246248fa44d669d519d91f58646392b67995df37550"
+    ],
+    [
+      "src/project/run.ts",
+      "4a171ff4938d41f3c50bc4c49e8613edc75511545e417902a4da3a3e92fb3183"
+    ],
+    [
+      "tests/audit.test.mjs",
+      "f4f6ba7837c44ee78e04cfd68bc03647bb4fc52e4b034a0f6b899477f5aaa4ed"
+    ],
+    [
+      "tests/connect.test.mjs",
+      "8d4a9a116e6e6ff285f8cbbef2f25be6bf3024860adf94c5c60c49af5a1403dc"
+    ],
+    [
+      "tests/continue.test.mjs",
+      "ba7f221feae16c7f3a7f89efb2da9bfa229bd8a753ea70436edddc0eaba6c072"
+    ],
+    [
+      "tests/extensions.test.mjs",
+      "ab34419fdf13822d7b52f6fd7e110004d6e19d962234d0420ccd775846182c02"
+    ],
+    [
+      "tests/ezmd.test.mjs",
+      "1ad72c69c30550b663d35b3b0d447e52c90fb1ead8d8e8f4739e6dd53ea36f78"
+    ],
+    [
+      "tests/fixture.mjs",
+      "45eb8205f03501e70fc9c7313f39156cace7b0d18cecb4d3de2497b4d8c532c1"
+    ],
+    [
+      "tests/fixtures/FIX-1/after.md",
+      "9a8265734b198e22bc185c4d85582fa6e2a5faf68edbab38ef6dbd1e1545ab71"
+    ],
+    [
+      "tests/fixtures/FIX-1/before.md",
+      "b9f5458ceee6a97dff725ccb706b1a59991d7b93f7b9df38767a77c7152fbcdb"
+    ],
+    [
+      "tests/fixtures/FIX-1/broken.md",
+      "d72e91d514699b37f3697c327fc20f1ec142166e6eb4e08aa93c897b80736581"
+    ],
+    [
+      "tests/graph.test.mjs",
+      "8d31f886da2400b856ccd63aed40a29d4adf05188567a21594c8f428047a6782"
+    ],
+    [
+      "tests/local.test.mjs",
+      "7cb11118636400bcc39f3b43a771b59303556922685825276be21db25359ac4e"
+    ],
+    [
+      "tests/phase0.test.mjs",
+      "78cf1376131cf8f8e9c277372d2b10a3ee237f7eba7b64cc9b40b5052f0f70ca"
+    ],
+    [
+      "tests/release.test.mjs",
+      "29bfd9c53488b29fd32f4afb8a33a99ba1f2e13f9a70c0325ee7e1c211d920ae"
+    ],
+    [
+      "tests/runs.test.mjs",
+      "02fb6f4c9bfd7c8e5f055720e7e2d0eaed105e97cf0c5250bfb7b7b6f5663f40"
+    ],
+    [
+      "tests/save.mjs",
+      "ca2c75587d725ab727ee89db99b40e1285dfda30db062928a3c07e826c4aa276"
+    ],
+    [
+      "tests/scenarios.test.mjs",
+      "bc15095d3fabb3f883173d1c9685362631eb3a1e112160bd6026cdb593eb9a55"
+    ],
+    [
+      "tools/bench.mjs",
+      "e0d36cd4dd8999a04dcc5d05717c8126ec18c1b0510f7304c6e5fbe7dd32a81f"
+    ],
+    [
+      "tools/board.mjs",
+      "d0ddbd58286ade78b8bca5bc5c36fb11e6bd2a266c4a6030573d2f679b6b4eca"
+    ],
+    [
+      "tools/p0/check.mjs",
+      "d87173439d41113b3c580b60437ada3b639a3cd84c031704ae4ea6be417bfea9"
+    ],
+    [
+      "tools/p0/codex.mjs",
+      "910c5c529efe6ba23c1ce50dbac49ffb4900ecf640d18149072217f7858bf961"
+    ],
+    [
+      "tools/p0/cycle.mjs",
+      "fda3b4709fa681fd092704fb193487da83fad451c3d0dda39edcbc0568594534"
+    ],
+    [
+      "tools/p0/verdict.mjs",
+      "e0a171792bd7b93431546e15cfac6c56796b528bd4fcb58ac2c8f037c9f32ff2"
+    ],
+    [
+      "tools/p0.mjs",
+      "41944c88145d71fc212caa4fe7348bce5b4f7b7032fdc0db8d4980f209751176"
+    ],
+    [
+      "tsconfig.json",
+      "77a9192fc97ba89360a476f8ea24d2a9695ab1e799da992a978cd5f52f985c4d"
+    ]
+  ],
+  "excludeDirs": [
+    ".idea",
+    "artifacts",
+    "dist",
+    "node_modules",
+    "pilot/node_modules"
+  ],
+  "git": {
+    "available": true,
+    "head": "8dce59f126fe7dad99e1f10e3b4b8fc21942c4d3",
+    "branch": "main",
+    "index": "90b0128b9dbf22aac6ef4d33a12d41fc2ab86dec80e46efa1a83f789739850ad",
+    "staged": [],
+    "unstaged": [],
+    "untracked": [
+      ".gitattributes"
+    ],
+    "conflicts": [],
+    "lineEndings": [
+      ".gitignore"
+    ]
+  }
+}

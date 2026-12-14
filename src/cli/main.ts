@@ -6,6 +6,7 @@ import { version } from '../core/check.js'
 import { parseArgs } from 'node:util'
 import { digest, Failure, identifier, nonempty, reason, requireData, type Reason } from '../core/model.js'
 import { install } from '../project/install.js'
+import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
 import { discover, doctor } from '../project/discover.js'
 import { resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
 import { runCheck } from '../project/run.js'
@@ -27,6 +28,12 @@ const help = [
   '  verify ID [--task T] [--brief]  Только готовность к ревью',
   '  audit --done            Диагностика локальных заявлений',
   '  audit --required        Только в независимой установке владельца',
+  '  feedback add --input FILE  Замечание об инструменте (- для stdin)',
+  '    JSON: title, severity (critical/high/medium/low), observed, impact, reproduction, expected',
+  '    Дополнительно: work, task, workaround',
+  '  feedback list [--brief]    Замечания этого проекта',
+  '  feedback collect ROOT... [--brief]   Сводка указанных проектов',
+  '  feedback collect --input FILE [--brief]   Список root и необязательных state',
   '  board ID --cli FILE --input FILE [--apply PLAN_ID]   Связать с Backlog.md',
   '  import --input FILE [--apply PLAN_ID]  Черновики Spec Kit или OpenSpec',
   '  release --input FILE    Сводка стендов одной сборки без приёмки',
@@ -75,7 +82,7 @@ async function main() {
   const options = new Map([
     ['doctor',['brief']], ['init',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief']], ['record',['input','author']], ['status',[]],
     ['board',['cli','input','apply']],['import',['input','apply']],['release',['input']],
-    ['verify',['task','brief']], ['audit',['required','done']],
+    ['verify',['task','brief']], ['audit',['required','done']], ['feedback',['input','brief']],
     ['run',['profile','check','task','repeat','analysis','apply']]
   ])
   const allowed = options.get(action)
@@ -84,11 +91,29 @@ async function main() {
   requireData(Object.keys(values).every(key => ['root','state','json',...allowed].includes(key)),
     'Параметр неприменим к этой команде')
   const single = (action==='status' && id===undefined) || ['doctor','init','uninstall','audit','import','release'].includes(action)
-  requireData(positionals.length === (single ? 1 : 2), 'Проверьте число аргументов')
   function input() {
     const file = nonempty(values.input,'--input')
     return readJson(file==='-'?0:file)
   }
+  if (action==='feedback') {
+    if (id==='collect') {
+      requireData(values.root===undefined && values.state===undefined,'Передавайте проекты явно после collect')
+      const roots = positionals.slice(2)
+      requireData((values.input!==undefined)!==(roots.length>0),'Укажите каталоги проектов или --input FILE')
+      const sources = feedbackSources(roots.length ? roots.map(root=>({root})) : input())
+      return report(0,'collected',collectFeedback(sources,values.brief))
+    }
+    requireData(positionals.length===2 && (id==='add' || id==='list'),'Ожидается feedback add, list или collect')
+    const {loc} = discover(values.root,values.state)
+    if (id==='list') {
+      requireData(values.input===undefined,'Список не требует --input')
+      return report(0,'list',collectFeedback([loc],values.brief))
+    }
+    requireData(!values.brief,'Краткий режим доступен при чтении')
+    const entry = addFeedback(loc,input())
+    return report(0,entry.duplicate?'duplicate':'recorded',entry)
+  }
+  requireData(positionals.length === (single ? 1 : 2), 'Проверьте число аргументов')
   if (action==='release') {
     requireData(!values.root && !values.state,'Сводка использует только входной манифест и отчёты')
     const {issues,data} = combine(input())

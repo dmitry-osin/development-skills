@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "94e4f6c4d4b82495c014b4ee5fe9ea462894dd0a34efa49b5e201ca9ff0bea94",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-1",
+  "time": "2026-12-14T23:44:33.011Z",
+  "author": "codex",
+  "snapshot": "0a483ec587a53c1373f529348ab563ff6b132de74dedcd68f784e87e413b6fb8",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "0a483ec587a53c1373f529348ab563ff6b132de74dedcd68f784e87e413b6fb8",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "Проверены инструкции work, review и audit. Все 5 SKILL.md прошли quick_validate.py. При обновлении пробного проекта rc.3 → rc.4 изменились только три навыка и install.json. Пустое чтение не создало feedback/. Запись добавила наблюдение, сбор в режиме node --permission --allow-fs-read=* прочитал его. Тесты подтверждают отказ записи без разрешения и сохранение блокировки. Проверялись инструкции и CLI, без отдельной сессии модели.",
+      "key": "AC-2/FEEDBACK-1/local/skills"
+    }
+  }
+}

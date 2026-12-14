@@ -1,6 +1,6 @@
 {
   "name": "development-skills",
-  "version": "0.2.0-rc.3",
+  "version": "0.2.0-rc.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "devskills": "./dist/cli/main.js"
   },
   "files": [
+    "CHANGELOG.md",
     "dist/cli/*.js",
     "dist/core/*.js",
     "dist/project/*.js",

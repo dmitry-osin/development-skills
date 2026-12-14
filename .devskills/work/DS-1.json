@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "id": "DS-1",
+  "goal": "Сохранять замечания о Development Skills в проекте и собирать их по явному списку проектов. Применить процесс разработки к самому комплекту.",
+  "paths": [
+    "src/cli/main.ts",
+    "src/core/check.ts",
+    "src/project/feedback.ts",
+    "tests/feedback.test.mjs",
+    "skills/devskills-work/SKILL.md",
+    "skills/devskills-review/SKILL.md",
+    "skills/devskills-audit/SKILL.md",
+    "docs/feedback.md",
+    "docs/contracts.md",
+    "README.md",
+    "CHANGELOG.md",
+    "tools/p0.mjs",
+    "package.json",
+    "package-lock.json",
+    "AGENTS.md"
+  ],
+  "tasks": [
+    {
+      "id": "FEEDBACK-1"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "Проверить CLI на корректных и ошибочных данных, повторе записи, сборе из нескольких проектов и неизменности проверки, передачи и приёмки.",
+      "checks": [
+        {
+          "task": "FEEDBACK-1",
+          "type": "command",
+          "profile": "local",
+          "check": "feedback"
+        }
+      ]
+    },
+    {
+      "id": "AC-2",
+      "expected": "Три действующих навыка различают наблюдение, дефект и блокировку. Аудит остаётся только для чтения, пустой отчёт не нужен.",
+      "checks": [
+        {
+          "task": "FEEDBACK-1",
+          "type": "manual",
+          "profile": "local",
+          "check": "skills",
+          "procedure": "Проверить инструкции и валидацию навыков, выполнить сценарии с наблюдением, без него и в режиме чтения."
+        }
+      ]
+    },
+    {
+      "id": "AC-3",
+      "expected": "Собственная работа, история версий, сбор замечаний из двух проектов и упакованный CLI проверены.",
+      "checks": [
+        {
+          "task": "FEEDBACK-1",
+          "type": "manual",
+          "profile": "local",
+          "check": "kit",
+          "procedure": "Проверить check:p0, сбор с установленным комплектом, документацию и сохранение обратной связи отдельно от приёмки."
+        }
+      ]
+    }
+  ]
+}
