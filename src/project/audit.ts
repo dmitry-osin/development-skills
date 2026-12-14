@@ -1,8 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { digest, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData } from '../core/model.js'
-import { inspect, plainPath, readJson, type Location } from './files.js'
+import { assess } from '../core/attempt.js'
+import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData } from '../core/model.js'
+import { inspect, readHistory, relatedScopes, verify, workIds, plainPath, readJson, type Location } from './files.js'
 
 // This is a deployment prerequisite, not a way to infer an OS identity.
 // Neither the working copy nor process arguments select the owner's policy.
@@ -17,6 +18,8 @@ export function installedAuthority() {
   if (here !== expected || !existsSync(join(owner, 'target.json')) ||
       !process.permission || process.permission.has('fs.write', owner) ||
       process.permission.has('fs.write', join(owner, 'target.json')) ||
+      process.permission.has('fs.write', join(owner, 'related')) ||
+      process.permission.has('fs.write', join(owner, 'runs')) ||
       process.permission.has('fs.write', join(owner, 'decisions')))
     throw new Failure(3, 'NO_AUTHORITY', 'Нужен независимый запуск владельца')
   plainPath(here)
@@ -33,13 +36,16 @@ function policy(owner: string, loc: Location) {
     requireData(!overlaps(dir, owner) && !overlaps(owner, dir), 'Проверяемые данные пересекаются с данными владельца')
   }
   const target = object(readJson(join(owner, 'target.json')),
-    ['schemaVersion', 'projectId', 'root', 'state', 'workId', 'baseline', 'current'], 'Задание владельца')
+    ['schemaVersion', 'projectId', 'root', 'state', 'workId', 'baseline', 'current'], 'Задание владельца',['task','blockers','related'])
   if (!target.workId) throw new Failure(1, 'EMPTY_SCOPE', 'Не задана область приёмки')
   if (target.root !== loc.root || target.state !== loc.state)
     throw new Failure(1, 'WRONG_PROJECT', 'Владелец выбрал другой проект или каталог состояния')
   requireData(typeof target.current === 'number' && Number.isSafeInteger(target.current) &&
     target.current >= 0 && target.current <= 999999, 'Неверный номер решения')
   return {projectId: identifier(target.projectId), id: identifier(target.workId),
+    task:target.task === undefined ? undefined : identifier(target.task),
+    related:target.related === undefined ? [] : unique(list(target.related,'related',true).map(identifier)).sort(),
+    blockers:target.blockers === undefined ? [] : unique(list(target.blockers,'blockers',true).map(hashField)),
     baseline: hashField(target.baseline), current: target.current}
 }
 
@@ -53,7 +59,7 @@ function decision(owner: string, current: number) {
     names.some((name, i) => name !== String(i + 1).padStart(6, '0') + '.json'))
     throw new Failure(1, 'DECISION_CONFLICT', 'Неполная или неоднозначная история решений')
   const last = object(readJson(join(dir, names[current - 1])),
-    ['schemaVersion', 'sequence', 'decision', 'review', 'time', 'reviewer', 'observations'], 'Решение')
+    ['schemaVersion', 'sequence', 'decision', 'review', 'time', 'reviewer', 'observations'], 'Решение',['tasks','runs','assessment','rationale','resolved','changedChecks'])
   requireData(last.sequence === current, 'Номер решения не совпадает с текущим')
   requireData(Number.isFinite(Date.parse(nonempty(last.time, 'time'))), 'Некорректная дата решения')
   const reviewer = nonempty(last.reviewer, 'reviewer')
@@ -61,26 +67,107 @@ function decision(owner: string, current: number) {
     throw new Failure(1, 'NOT_APPROVED', 'Владелец отозвал или отклонил решение')
   requireData(last.decision === 'accepted' && Array.isArray(last.observations), 'Некорректное решение')
   return {sequence: current, reviewer, time: last.time, review: hashField(last.review),
-    observations: last.observations.map(parseObservation)}
+    observations: last.observations.map(parseObservation),
+    tasks:last.tasks === undefined ? [] : unique(list(last.tasks,'tasks').map(identifier)).sort(),
+    runs:last.runs === undefined ? [] : list(last.runs,'runs',true).map(hashField),
+    assessment:last.assessment === undefined ? undefined : nonempty(last.assessment,'assessment'),
+    changedChecks:last.changedChecks === undefined ? undefined : hashField(last.changedChecks),
+    rationale:last.rationale === undefined ? undefined : nonempty(last.rationale,'rationale'),
+    resolved:last.resolved === undefined ? [] : list(last.resolved,'resolved',true).map(v => {
+      const row = object(v,['hash','reason'],'Решение по блокировке')
+      return {hash:hashField(row.hash),reason:nonempty(row.reason,'reason')}
+    })}
+}
+
+function evaluateOwner(loc: Location, owner: string) {
+  const target = policy(owner, loc)
+  const {data,issues,plan} = inspect(loc,target.id,target.task)
+  const latest = decision(owner,target.current)
+  const repeats = readHistory(join(owner,'runs',target.id),plan,true)
+  const add = (code:string,message:string) => issues.push(reason(code,target.id,message))
+  if (target.projectId !== data.projectId || target.baseline !== data.baseline)
+    add('BASE_MISMATCH','Проект или исходные условия отличаются от утверждённых')
+  if (latest.review !== data.review)
+    add('STALE_DECISION','Владелец проверял другой результат')
+  if (plan.tasks && (digest(latest.tasks) !== digest(data.scope) || !latest.assessment))
+    add('INCOMPLETE_SCOPE','Нужен вывод владельца по всем задачам и зависимостям')
+  if (data.changedChecks.length && latest.changedChecks !== data.checkReview)
+    add('CHECK_CHANGED','Владелец не рассмотрел изменения проверок')
+  if ((data.risks.length || data.changedChecks.length) && !latest.rationale)
+    add('RISK_REVIEW','Не обоснована приёмка риска')
+  const manual = data.outcomes.filter(o => o.type === 'manual')
+  const actual = latest.observations
+  if (actual.length !== manual.length || manual.some(o => actual.filter(a =>
+      (a.key ?? a.criterion) === o.key && o.criterion === a.criterion && a.status === 'passed' &&
+      (!o.artifact || a.artifact === o.observations[0]?.artifact)).length !== 1))
+    add('OWNER_CHECK_FAILED','Нужно наблюдение владельца по каждому ручному сценарию')
+
+  if (digest(latest.runs) !== digest(repeats.map(digest)) ||
+      repeats.some(r => data.attempts.some(a => r.runId === a.runId)))
+    add('RUN_CONFLICT','Повтор использует локальную попытку или не совпадает с историей решения')
+  for (const o of data.outcomes) {
+    if (o.type === 'manual') continue
+    const history = repeats.filter(a => a.profile === o.profile && a.check === o.check)
+    const cmd = data.programs[o.profile + '/' + o.check]
+    const status = assess(history,data.snapshot,data.environment,digest(cmd ?? null))
+    if (status !== 'passed' || history.at(-1)?.review !== data.review)
+      issues.push(reason('REPEAT_REQUIRED',o.key,'Нужен независимый повтор по текущей версии — ' + status))
+  }
+
+  const known = data.blockers.map(b => b.hash).sort()
+  if (digest(known) !== digest(target.blockers.sort()) ||
+      digest(known) !== digest(latest.resolved.map(r => r.hash).sort())) {
+    add('BLOCKER_CONFLICT','Список препятствий и решения владельца расходятся')
+  } else {
+    for (let i = issues.length - 1; i >= 0; i--)
+      if (issues[i].code === 'BLOCKER' && known.includes(issues[i].ref)) issues.splice(i,1)
+  }
+  return {target,latest,repeats,issues,data}
+}
+
+function evaluateScope(loc: Location, owner: string) {
+  const main = evaluateOwner(loc,owner)
+  const links = relatedScopes(loc,main.target.id,main.data)
+  const related = []
+  if (digest(links.map(l => l.id)) !== digest(main.target.related)) {
+    main.issues.push(reason('RELATED_SCOPE',main.target.id,'Изменился состав связанных требований'))
+  } else {
+    for (const link of links) {
+      const other = evaluateOwner(loc,join(owner,'related',link.id))
+      if (other.target.id !== link.id || !link.tasks.every(t => other.data.scope.includes(t)))
+        main.issues.push(reason('RELATED_SCOPE',link.id,'Решение не охватывает общие задачи'))
+      for (const issue of other.issues)
+        main.issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
+      related.push(other)
+    }
+  }
+  return {...main,related}
 }
 
 // The executable supplies a protected directory. Tests use isolated data.
 export function audit(loc: Location, owner: string) {
-  const target = policy(owner, loc)
-  const {data, issues} = inspect(loc, target.id)
-  if (target.projectId !== data.projectId || target.baseline !== data.baseline)
-    issues.push(reason('BASE_MISMATCH', target.id, 'Проект или исходные условия отличаются от утверждённых'))
-  const latest = decision(owner, target.current)
-  if (latest.review !== data.review)
-    issues.push(reason('STALE_DECISION', target.id, 'Владелец проверял другой результат'))
-  const actual = latest.observations
-  if (actual.length !== data.criteria.length ||
-      data.criteria.some(c => actual.filter(o => o.criterion === c.id && o.status === 'passed').length !== 1))
-    issues.push(reason('OWNER_CHECK_FAILED', target.id, 'Нужна ровно одна успешная проверка владельца на каждый критерий'))
-  if (digest(policy(owner, loc)) !== digest(target) ||
-      digest(decision(owner, target.current)) !== digest(latest) ||
-      inspect(loc, target.id).data.review !== data.review)
-    throw new Failure(3, 'CHANGED_DURING_AUDIT', 'Состояние изменилось во время проверки')
-  return {id: target.id, issues, data: {...data, decision: latest.sequence},
-    exit: issues.length ? 1 : 0, result: issues.length ? 'blocked' : 'accepted'}
+  const first = evaluateScope(loc,owner)
+  if (digest(first) !== digest(evaluateScope(loc,owner)))
+    throw new Failure(3,'CHANGED_DURING_AUDIT','Состояние изменилось во время проверки')
+  const {target,latest,issues,data} = first
+  const scope = target.task ? {task:target.task,parent:target.id} :
+    data.tasks ? {requirement:target.id} : {work:target.id}
+  return {id:target.id,scope,issues,data:{...data,decision:latest.sequence,
+    related:first.related.map(r => ({work:r.target.id,scope:r.data.scope,decision:r.latest.sequence}))},
+    exit:issues.length ? 1 : 0,result:issues.length ? 'blocked' : 'accepted'}
+}
+
+export function diagnose(loc: Location) {
+  const issues = []
+  const claims = []
+  for (const id of workIds(loc)) {
+    const {data} = inspect(loc,id)
+    for (const task of new Set(data.claims.map(c => c.task))) {
+      const check = verify(loc,id,task)
+      issues.push(...check.issues)
+      claims.push({work:id,task,summary:check.data.summary})
+    }
+  }
+  if (!claims.length) issues.push(reason('EMPTY_SCOPE','','Нет заявлений о завершении'))
+  return {issues,claims}
 }

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "projectId": "editor-example",
+  "profiles": [
+    {
+      "id": "local",
+      "cwd": ".",
+      "inputs": [
+        "src",
+        "tests",
+        "tools/report.mjs"
+      ],
+      "checks": [
+        {
+          "id": "mixed",
+          "program": "node",
+          "args": [
+            "tools/report.mjs",
+            "{report}",
+            "{runId}"
+          ],
+          "timeoutSeconds": 60
+        }
+      ],
+      "guards": [
+        "tests",
+        "tools"
+      ]
+    },
+    {
+      "id": "native",
+      "cwd": ".",
+      "os": "windows",
+      "arch": "x64",
+      "inputs": [
+        "src",
+        "tests"
+      ]
+    }
+  ],
+  "root": "."
+}

@@ -1,0 +1,102 @@
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmdirSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { compatible, type Programs } from '../core/check.js'
+import { expected, parseAttempt, parseReport, verdict, type Status } from '../core/attempt.js'
+import { digest, Failure, identifier, nonempty, requireData } from '../core/model.js'
+import { create, inspect, readHistory, readJson, sequence, type Location } from './files.js'
+
+type Result = {status:Status,detail:string,exitCode:number|null,report?:ReturnType<typeof parseReport>}
+type Options = {profile?:string,check?:string,apply?:string,analysis?:string,repeat?:boolean,task?:string}
+
+async function execute(root:string, cmd:Programs[string], ids:string[], runId:string): Promise<Result> {
+  const dir = mkdtempSync(join(tmpdir(),'devskills-'))
+  const file = join(dir,'report.json')
+  try {
+    const cwd = join(root,cmd.cwd)
+    const program = cmd.program === 'node' ? process.execPath : resolve(cwd,cmd.program)
+    const args = cmd.args.map(a => a === '{report}' ? file : a === '{runId}' ? runId : a)
+    const result = await new Promise<Result>(done => {
+      const child = spawn(program,args,{cwd,shell:false,windowsHide:true,stdio:'ignore',
+        env:{SystemRoot:process.env.SystemRoot,TEMP:dir,TMP:dir,TMPDIR:dir}})
+      let stopped: Status | undefined
+      const stop = (why:Status) => { stopped ??= why; child.kill('SIGKILL') }
+      const cancel = () => stop('cancelled')
+      process.once('SIGINT',cancel)
+      process.once('SIGTERM',cancel)
+      const timer = setTimeout(() => stop('timeout'),cmd.timeoutSeconds * 1000)
+      let error: string | undefined
+      child.once('error',e => {error = (e as NodeJS.ErrnoException).code ?? 'spawn'})
+      child.once('close',(exitCode,signal) => {
+        clearTimeout(timer)
+        process.off('SIGINT',cancel)
+        process.off('SIGTERM',cancel)
+        const status = stopped ?? (error ? 'error' : signal || exitCode === null ||
+          (process.platform === 'win32' && (exitCode < 0 || exitCode >= 0x80000000)) ? 'crashed' :
+          exitCode === 0 ? 'passed' : 'failed')
+        done({status,detail:stopped ?? error ?? signal ?? 'exit ' + exitCode,exitCode})
+      })
+    })
+    if (!ids.length || !['passed','failed'].includes(result.status)) return result
+    try {
+      const report = parseReport(readJson(file),runId)
+      const status = result.status === 'failed' ? 'failed' : verdict(report,ids)
+      return {...result,report,status,detail:status === 'error' ? 'Нет обязательного случая' :
+        status + ' / ' + result.detail}
+    } catch (e) {
+      return {...result,status:result.status === 'failed' ? 'failed' : 'error',
+        detail:e instanceof Failure ? e.message : 'Нет доступного отчёта'}
+    }
+  } finally {
+    // Remove only the output we requested. Never traverse files left by the child.
+    try { unlinkSync(file) } catch { /* missing report */ }
+    try { rmdirSync(dir) } catch { /* other outputs */ }
+  }
+}
+
+export async function runCheck(loc: Location,id:string,options:Options) {
+  const profile = identifier(options.profile)
+  const check = identifier(options.check)
+  const {plan,data,issues} = inspect(loc,id,options.task)
+  requireData(!issues.some(i => ['SCOPE_CHANGED','SOURCE_CHANGED'].includes(i.code)),'Изменены условия проверки')
+  const ids = expected(plan,profile,check)
+  requireData(data.outcomes.some(o => o.profile === profile && o.check === check),'Проверка вне задачи')
+  const cmd = data.programs[profile + '/' + check]
+  const mode = options.repeat ? 'repeat' : 'local'
+  const dir = join(loc.state,options.repeat ? 'repeats' : 'runs',id)
+  const prior = options.repeat ? readHistory(dir,plan,true) : data.attempts
+  const analysis = options.analysis === undefined ? undefined : nonempty(options.analysis,'analysis')
+  const preview = {mode,work:id,scope:data.scope,profile,check,root:loc.root,state:loc.state,
+    executable:cmd.program === 'node' ? process.execPath : resolve(loc.root,cmd.cwd,cmd.program),
+    command:cmd,cases:ids,snapshot:data.snapshot,environment:data.environment,review:data.review,
+    history:digest(prior),analysis}
+  const planId = digest(preview)
+  if (options.apply === undefined) return {...preview,planId}
+  requireData(planId === options.apply,'Устаревший план запуска')
+  const runId = randomUUID()
+  const lock = join(dir,'.running')
+  create(lock,{runId,planId})
+  const time = new Date().toISOString()
+  const current = () => inspect(loc,id,options.task,!options.repeat).data
+  if (current().review !== data.review || digest(readHistory(dir,plan,!!options.repeat,true)) !== preview.history)
+    throw new Failure(3,'RUN_CONFLICT','Состояние изменилось перед запуском')
+  let result: Result
+  try {
+    result = !compatible(data.profiles.find(p => p.id === profile)!) || !cmd.binary
+      ? {status:'unavailable',detail:'Нет программы или совместимого стенда',exitCode:null}
+      : await execute(loc.root,cmd,ids,runId)
+    if (current().review !== data.review)
+      result = {...result,status:'error',detail:'CHANGED_DURING_RUN'}
+  } catch {
+    result = {status:'error',detail:'Не удалось запустить программу или сверить входы',exitCode:null}
+  }
+  const attempt = parseAttempt({schemaVersion:1,work:id,mode,runId,profile,check,time,
+    snapshot:data.snapshot,environment:data.environment,command:digest(cmd),
+    ...(analysis ? {analysis} : {}),...(options.repeat ? {review:data.review} : {}),...result},plan)
+  requireData(digest(readJson(lock)) === digest({runId,planId}),'Конфликт попытки')
+  create(join(dir,sequence(prior.length + 1)),attempt)
+  unlinkSync(lock)
+  return attempt
+}

@@ -10,12 +10,12 @@ export function requireData(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Failure(2, 'INVALID_DATA', message)
 }
 
-export function object(value: unknown, fields: string[], label: string) {
+export function object(value: unknown, fields: string[], label: string, optional: string[] = []) {
   requireData(value !== null && typeof value === 'object' && !Array.isArray(value),
     label + ': требуется объект')
   const obj = value as Record<string, unknown>
   for (const key of Object.keys(obj)) {
-    requireData(fields.includes(key), label + ': неподдерживаемое поле ' + key)
+    requireData(fields.includes(key) || optional.includes(key), label + ': неподдерживаемое поле ' + key)
   }
   for (const key of fields) requireData(Object.hasOwn(obj, key), label + ': отсутствует ' + key)
   if (fields.includes('schemaVersion')) requireData(obj.schemaVersion === 1, label + ': неизвестная версия')
@@ -42,27 +42,152 @@ export function relativePath(value: unknown) {
   return path
 }
 
+export function list(value: unknown, label: string, empty = false): unknown[] {
+  requireData(Array.isArray(value) && (empty || value.length), 'Ожидается список ' + label)
+  return value
+}
+
+export function unique(keys: string[]) {
+  requireData(new Set(keys.map(k => k.toUpperCase())).size === keys.length, 'Повтор ID или связи')
+  return keys
+}
+
+export type Check = {
+  type: 'manual' | 'command' | 'cases'
+  task?: string
+  profile?: string
+  check?: string
+  case?: string
+  procedure?: string
+  artifact?: string
+}
+
+function parseCheck(value: unknown, multi: boolean): Check {
+  const keys = multi ? ['task','profile','check'] : []
+  const c = object(value, ['type', ...keys], 'Проверка', ['case','procedure','artifact'])
+  const link = multi ? {task: identifier(c.task), profile: identifier(c.profile), check: identifier(c.check)} : {}
+  if (c.type === 'manual') {
+    requireData(!('case' in c) && (multi || !('artifact' in c)), 'Неожиданное поле ручного сценария')
+    return {...link, type: c.type, procedure: nonempty(c.procedure, 'procedure'),
+      ...('artifact' in c ? {artifact: relativePath(c.artifact)} : {})}
+  }
+  requireData(multi && !('procedure' in c) && !('artifact' in c), 'Нужна задача для автоматической проверки')
+  if (c.type === 'cases') return {...link, type: c.type, case: identifier(c.case)}
+  requireData(c.type === 'command' && !('case' in c), 'Неизвестный тип проверки')
+  return {...link, type: c.type}
+}
+
+export type Task = {id: string, dependsOn?: string[]}
+
+export function closure(tasks: Task[], focus?: string) {
+  const all = new Map(tasks.map(t => [t.id, t]))
+  const paths = new Map<string,string[]>()
+  function visit(id: string, path: string[]) {
+    const task = all.get(id)
+    requireData(task, 'Неизвестная задача ' + id)
+    requireData(!path.includes(id), 'Цикл ' + [...path,id].join(' → '))
+    if (paths.has(id)) return
+    const next = [...path,id]
+    for (const dep of task.dependsOn ?? []) visit(dep,next)
+    paths.set(id,next)
+  }
+  for (const id of focus === undefined ? all.keys() : [focus]) visit(id,[])
+  return paths
+}
+
 export function parseWork(value: unknown) {
-  const w = object(value, ['schemaVersion', 'id', 'goal', 'paths', 'criteria'], 'Задание')
-  requireData(Array.isArray(w.paths) && w.paths.length, 'Не заданы пути')
-  const paths = w.paths.map(relativePath)
-  requireData(new Set(paths).size === paths.length, 'Повтор пути')
-  requireData(Array.isArray(w.criteria) && w.criteria.length, 'Нет критериев')
-  const criteria = w.criteria.map(item => {
-    const c = object(item, ['id', 'expected', 'checks'], 'Критерий')
-    requireData(Array.isArray(c.checks) && c.checks.length === 1, 'Нужна одна проверка на критерий')
-    const check = object(c.checks[0], ['type', 'procedure'], 'Проверка')
-    requireData(check.type === 'manual', 'Этап 1 поддерживает только ручные проверки')
-    return { id: identifier(c.id), expected: nonempty(c.expected, 'expected'),
-      checks: [{ type: 'manual', procedure: nonempty(check.procedure, 'procedure') }] }
+  const w = object(value, ['schemaVersion','id','goal','paths','criteria'], 'Задание', ['tasks','source','risks'])
+  const paths = unique(list(w.paths,'paths').map(relativePath))
+  const tasks = 'tasks' in w ? list(w.tasks,'tasks').map(value => {
+    const t = object(value,['id'],'Задача',['dependsOn'])
+    return {id: identifier(t.id), ...('dependsOn' in t ?
+      {dependsOn: unique(list(t.dependsOn,'dependsOn',true).map(identifier))} : {})}
+  }) : undefined
+  const source = 'source' in w ? object(w.source,['path'],'Источник',['section']) : undefined
+  const used = new Set<string>()
+  const types = new Map<string,string>()
+  const criteria = list(w.criteria,'criteria').map(item => {
+    const c = object(item,['id','expected','checks'],'Критерий')
+    const checks = list(c.checks,'checks').map(v => parseCheck(v,!!tasks))
+    unique(checks.map(ch => [ch.task,ch.profile,ch.check,ch.case].join('/')))
+    for (const ch of checks) {
+      if (!ch.task) continue
+      requireData(tasks?.some(t => t.id === ch.task), 'Неизвестная задача ' + ch.task)
+      used.add(ch.task)
+      const key = ch.profile + '/' + ch.check
+      requireData(!types.has(key) || types.get(key) === ch.type, 'Несовместимые типы проверки')
+      types.set(key,ch.type)
+    }
+    return {id:identifier(c.id), expected:nonempty(c.expected,'expected'), checks}
   })
-  requireData(new Set(criteria.map(c => c.id.toUpperCase())).size === criteria.length, 'Повтор ID критерия')
-  return { schemaVersion: 1, id: identifier(w.id), goal: nonempty(w.goal, 'goal'), paths, criteria }
+  unique(criteria.map(c => c.id))
+  if (tasks) {
+    unique([identifier(w.id), ...tasks.map(t => t.id)])
+    closure(tasks)
+    requireData(tasks.every(t => used.has(t.id)), 'Есть задача без критерия')
+  }
+  return {schemaVersion:1, id:identifier(w.id), goal:nonempty(w.goal,'goal'), paths,
+    ...(source ? {source:{path:relativePath(source.path),
+      ...('section' in source ? {section:nonempty(source.section,'section')} : {})}} : {}),
+    ...(tasks ? {tasks} : {}),
+    ...('risks' in w ? {risks:list(w.risks,'risks').map(r => nonempty(r,'risk'))} : {}),
+    criteria}
 }
 
 export type Work = ReturnType<typeof parseWork>
+
+export function obligations(work: Work) {
+  return work.criteria.flatMap(c => c.checks.map(ch => ({
+    ...ch, task:ch.task ?? work.id, criterion:c.id,
+    key:[c.id,ch.task,ch.profile,ch.check,ch.case].filter(Boolean).join('/')
+  })))
+}
+
+export function parseProfiles(input: unknown) {
+  const profiles = list(input,'profiles').map(value => {
+    const p = object(value,['id','cwd','inputs'],'Профиль',['checks','os','arch','guards'])
+    const checks = ('checks' in p ? list(p.checks,'checks') : []).map(value => {
+      const c = object(value,['id','program','args','timeoutSeconds'],'Команда')
+      const args = list(c.args,'args',true).map(a => {
+        requireData(typeof a === 'string' && !a.includes('\0'),'Недопустимый аргумент')
+        return a
+      })
+      requireData(typeof c.timeoutSeconds === 'number' && Number.isSafeInteger(c.timeoutSeconds) &&
+        c.timeoutSeconds > 0 && c.timeoutSeconds <= 86400, 'Недопустимый timeoutSeconds')
+      return {id:identifier(c.id),program:nonempty(c.program,'program'),args,timeoutSeconds:c.timeoutSeconds}
+    })
+    unique(checks.map(c => c.id))
+    return {id:identifier(p.id), cwd:p.cwd === '.' ? '.' : relativePath(p.cwd),
+      inputs:unique(list(p.inputs,'inputs').map(relativePath)),
+      ...('guards' in p ? {guards:unique(list(p.guards,'guards').map(relativePath))} : {}),
+      ...('os' in p ? {os:identifier(p.os)} : {}), ...('arch' in p ? {arch:identifier(p.arch)} : {}),
+      ...(checks.length ? {checks} : {})}
+  })
+  unique(profiles.map(p => p.id))
+  return profiles
+}
+
+export type Profile = ReturnType<typeof parseProfiles>[number]
+
+export function validateLinks(work: Work, profiles: Profile[]) {
+  for (const ch of obligations(work)) {
+    if (!ch.profile) continue
+    const p = profiles.find(p => p.id === ch.profile)
+    requireData(p,'Неизвестный профиль ' + ch.profile)
+    const cmd = p.checks?.find(c => c.id === ch.check)
+    if (ch.type === 'manual') {
+      requireData(!cmd,'Конфликт ручной и автоматической проверки')
+      continue
+    }
+    requireData(cmd,'Нет команды ' + ch.check)
+    for (const arg of ['{runId}','{report}'])
+      requireData(cmd.args.filter(a => a === arg).length === (ch.type === 'cases' ? 1 : 0),
+        'Неверный аргумент ' + arg)
+  }
+}
+
 export type Manifest = [string, string][]
-export type Baseline = {schemaVersion: 1, projectId: string, work: Work, files: Manifest}
+export type Baseline = {schemaVersion: 1, projectId: string, work: Work, profiles?: Profile[], files: Manifest}
 
 export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -74,20 +199,23 @@ export function hashField(value: unknown) {
 }
 
 export function parseBaseline(value: unknown): Baseline {
-  const b = object(value, ['schemaVersion', 'projectId', 'work', 'files'], 'Исходная версия')
+  const b = object(value, ['schemaVersion', 'projectId', 'work', 'files'], 'Исходная версия', ['profiles'])
   requireData(Array.isArray(b.files), 'Нет списка исходных файлов')
   const files = b.files.map((pair): [string, string] => {
     requireData(Array.isArray(pair) && pair.length === 2, 'Неверное описание файла')
     return [relativePath(pair[0]), hashField(pair[1])]
   })
   requireData(new Set(files.map(([path]) => path)).size === files.length, 'Повтор файла')
-  return { schemaVersion: 1, projectId: identifier(b.projectId), work: parseWork(b.work), files }
+  return { schemaVersion: 1, projectId: identifier(b.projectId), work: parseWork(b.work),
+    ...(b.profiles !== undefined ? {profiles:parseProfiles(b.profiles)} : {}), files }
 }
 
 export function parseObservation(value: unknown) {
-  const o = object(value, ['criterion', 'status', 'observed'], 'Наблюдение')
+  const o = object(value, ['criterion','status','observed'], 'Наблюдение',['key','artifact'])
   requireData(o.status === 'passed' || o.status === 'failed', 'Ожидалось passed или failed')
-  return {criterion: identifier(o.criterion), status: o.status, observed: nonempty(o.observed, 'observed')}
+  return {criterion:identifier(o.criterion), status:o.status, observed:nonempty(o.observed,'observed'),
+    ...('key' in o ? {key:nonempty(o.key,'key')} : {}),
+    ...('artifact' in o ? {artifact:hashField(o.artifact)} : {})}
 }
 
 export function parseEntry(value: unknown, work: Work) {
@@ -96,11 +224,46 @@ export function parseEntry(value: unknown, work: Work) {
     const item = object(value, ['kind', 'text'], 'Запись')
     return { kind, text: nonempty(item.text, 'text') } as const
   }
-  const item = object(value, ['kind', 'snapshot', 'observation'], 'Запись')
-  requireData(kind === 'manual', 'Допустимы только manual, note и blocker')
-  const observation = parseObservation(item.observation)
-  requireData(work.criteria.some(c => c.id === observation.criterion), 'Неизвестный критерий')
-  return {kind, snapshot: hashField(item.snapshot), observation} as const
+  if (kind === 'manual') {
+    const item = object(value, ['kind','snapshot','observation'], 'Запись')
+    const observation = parseObservation(item.observation)
+    requireData(obligations(work).some(o => o.type === 'manual' && o.criterion === observation.criterion &&
+      o.key === (observation.key ?? observation.criterion)), 'Неизвестная ручная проверка')
+    return {kind, snapshot:hashField(item.snapshot), observation} as const
+  }
+  const task = identifier((value as {task?:unknown} | null)?.task)
+  requireData((work.tasks ?? [work]).some(t => t.id === task),'Неизвестная задача')
+  const fields = ['kind','task']
+  if (kind === 'claim') {
+    const {status} = object(value,[...fields,'status'],'Заявление')
+    requireData(status === 'done' || status === 'archived' || status === 'cancelled','Неверный статус')
+    return {kind, task, status} as const
+  }
+  if (kind === 'debt') {
+    const d = object(value,[...fields,'id','owner','reason','risk','condition'],'Долг',['due','trigger'])
+    const due = d.due === undefined ? undefined : nonempty(d.due,'due')
+    requireData(due ? /^\d{4}-\d\d-\d\d$/.test(due) && Number.isFinite(Date.parse(due)) &&
+      new Date(due).toISOString().startsWith(due) : 'trigger' in d,'Нужна дата или событие')
+    return {kind,task,id:identifier(d.id),owner:nonempty(d.owner,'owner'),reason:nonempty(d.reason,'reason'),
+      risk:nonempty(d.risk,'risk'),condition:nonempty(d.condition,'condition'),due,
+      ...('trigger' in d ? {trigger:nonempty(d.trigger,'trigger')} : {})} as const
+  }
+  if (kind === 'review') {
+    const r = object(value,[...fields,'snapshot','reviewer','scope','findings'],'Ревью')
+    const findings = list(r.findings,'findings',true).map(v => {
+      const f = object(v,['location','impact','reproduction','check'],'Замечание')
+      return {location:nonempty(f.location,'location'),impact:nonempty(f.impact,'impact'),
+        reproduction:nonempty(f.reproduction,'reproduction'),check:nonempty(f.check,'check')}
+    })
+    return {kind,task,snapshot:hashField(r.snapshot),reviewer:nonempty(r.reviewer,'reviewer'),
+      scope:nonempty(r.scope,'scope'),findings} as const
+  }
+  requireData(kind === 'defect','Недопустимый тип записи')
+  const d = object(value,[...fields,'id','key','before','observed','impact','reproduction','condition'],'Дефект')
+  requireData(obligations(work).some(o => o.task === task && o.key === d.key),'Нет связи с критерием')
+  return {kind,task,id:identifier(d.id),key:nonempty(d.key,'key'),before:hashField(d.before),
+    observed:nonempty(d.observed,'observed'),impact:nonempty(d.impact,'impact'),
+    reproduction:nonempty(d.reproduction,'reproduction'),condition:nonempty(d.condition,'condition')} as const
 }
 
 export type Entry = ReturnType<typeof parseEntry>

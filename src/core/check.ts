@@ -1,6 +1,7 @@
-import { digest, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
+import { assess, type Attempt } from './attempt.js'
+import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-dev.1'
+export const version = '0.2.0-dev.2'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 function changes(before: Manifest, after: Manifest) {
@@ -11,36 +12,110 @@ function changes(before: Manifest, after: Manifest) {
     .map(path => ({ path, kind: !to.has(path) ? 'deleted' : !from.has(path) ? 'added' : 'modified' }))
 }
 
-export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[]) {
+export type Programs = Record<string,{program:string, binary:string | null, args:string[],
+  timeoutSeconds:number, cwd:string}>
+
+export function compatible(p: Profile) {
+  return (!p.os || p.os === (process.platform === 'win32' ? 'windows' : process.platform)) &&
+    (!p.arch || p.arch === process.arch)
+}
+
+export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], profiles: Profile[],
+    programs: Programs, attempts: Attempt[], focus?: string) {
   const issues: Reason[] = []
   const baseline = digest(base)
-  const snapshot = digest([baseline, work, files, environment])
+  const snapshot = digest([baseline, work, profiles, files, programs, environment])
   const diff = changes(base.files, files)
-  if (digest(base.work) !== digest(work))
-    issues.push(reason('SCOPE_CHANGED', work.id, 'Условия изменились после начала работы'))
+  const plan = base.work
+  const paths = closure(plan.tasks ?? [plan],focus)
+  const tasks = [...paths.keys()]
+  const scope = tasks.slice().sort()
+  const profileChanged = digest(base.profiles ?? []) !== digest(profiles)
+  if (digest(plan) !== digest(work) || profileChanged)
+    issues.push(reason('SCOPE_CHANGED',work.id,'Условия или профили изменились после начала работы'))
   if (!diff.length) issues.push(reason('NO_CHANGE', work.id, 'Изменений относительно исходной версии нет'))
   for (const {path} of diff) {
-    if (!base.work.paths.some(p => path === p || path.startsWith(p + '/')))
-      issues.push(reason('OUT_OF_SCOPE', path, 'Изменение вне указанных путей'))
+    if (!plan.paths.some(p => path === p || path.startsWith(p + '/')))
+      issues.push(reason('OUT_OF_SCOPE',path,'Изменение вне указанных путей'))
+    if (path === plan.source?.path)
+      issues.push(reason('SOURCE_CHANGED',path,'Изменился исходный документ требования'))
   }
-  for (const item of entries) {
-    if (item.kind === 'blocker') issues.push(reason('BLOCKER', work.id, item.text))
-  }
-  const outcomes = base.work.criteria.map(({id}) => {
-    const observations = entries.flatMap(e =>
-      e.kind === 'manual' && e.observation.criterion === id ? [e] : [])
-    const current = observations.filter(o => o.snapshot === snapshot)
-    if (!current.length) issues.push(observations.length
-      ? reason('STALE', id, 'Наблюдение относится к другой версии')
-      : reason('MISSING_OBSERVATION', id, 'Нет наблюдения'))
-    if (current.length > 1)
-      issues.push(reason('DUPLICATE', id, 'Несколько наблюдений для одной версии критерия'))
-    if (current.some(o => o.observation.status === 'failed'))
-      issues.push(reason('FAILED', id, 'Зафиксировано невыполнение критерия'))
-    return {id, observations: current.map(o => o.observation)}
+  const claims = entries.filter(e => e.kind === 'claim')
+  const debts = entries.filter(e => e.kind === 'debt').map(d =>
+    ({...d, overdue:!!d.due && d.due < new Date().toISOString().slice(0,10)}))
+  const reviews = entries.filter(e => e.kind === 'review')
+  const defects = entries.filter(e => e.kind === 'defect')
+  requireData(new Set(defects.map(d => d.id)).size === defects.length,'Повтор ID дефекта')
+  const links = obligations(plan).filter(o => paths.has(o.task))
+  const outcomes = links.map(o => {
+    const ref = o.key
+    const path = paths.get(o.task)!.join(' → ')
+    const problem = (code:string, text:string) => issues.push(reason(code,ref,path + ' — ' + text))
+    const profile = profiles.find(p => p.id === o.profile)
+    const observations = entries.filter(e => e.kind === 'manual')
+      .filter(e => (e.observation.key ?? e.observation.criterion) === o.key)
+    const current = observations.filter(e => e.snapshot === snapshot).map(e => e.observation)
+    const history = attempts.filter(a => a.profile === o.profile && a.check === o.check)
+    const latest = history.at(-1)
+    let status: string
+    if (o.profile && (!profile || !compatible(profile))) {
+      status = 'unavailable'
+      problem('UNAVAILABLE','Нет совместимой среды')
+    } else if (o.type !== 'manual') {
+      const cmd = programs[o.profile + '/' + o.check]
+      status = assess(history,snapshot,environment,digest(cmd ?? null))
+      if (status !== 'passed') problem(status.toUpperCase(),latest?.detail ?? 'Проверка не запускалась')
+    } else if (!current.length) {
+      status = observations.length ? 'stale' : 'pending'
+      problem(observations.length ? 'STALE' : 'MISSING_OBSERVATION','Нет актуального наблюдения')
+    } else if (current.length !== 1) {
+      status = 'error'
+      if (current.some(c => c.status === 'failed')) problem('FAILED','Зафиксировано невыполнение критерия')
+      problem('DUPLICATE','Несколько наблюдений для одной версии критерия')
+    } else if (current[0].status !== 'passed') {
+      status = 'failed'
+      problem('FAILED','Зафиксировано невыполнение критерия')
+    } else if (o.artifact && !files.some(([p,h]) => p === o.artifact && h === current[0].artifact)) {
+      status = 'error'
+      problem('MISSING_ARTIFACT','Недоступен обязательный артефакт')
+    } else status = 'passed'
+    return {...o,id:o.criterion,status,path,observations:current,runId:latest?.runId}
   })
-  // Notes are deliberately excluded. Any new evidence or blocker requires another review.
-  const review = digest([snapshot, entries.filter(e => e.kind !== 'note')])
-  return {issues, data: {projectId: base.projectId, goal: base.work.goal, baseline, snapshot, review, environment,
-    diff, outcomes, criteria: base.work.criteria}}
+  const blockers: {hash:string,entry:Entry}[] = []
+  for (const e of entries) {
+    if (e.task && !paths.has(e.task)) continue
+    const ref = e.task ? paths.get(e.task)!.join(' → ') : work.id
+    if (e.kind === 'claim' && e.status === 'cancelled')
+      issues.push(reason('CANCELLED',ref,'Задача отменена'))
+    if (e.kind === 'blocker' || (e.kind === 'review' && e.findings.length) || e.kind === 'defect') {
+      const hash = digest(e)
+      blockers.push({hash,entry:e})
+      if (e.kind === 'defect') {
+        const link = links.find(o => o.key === e.key)!
+        const failed = link.type === 'manual'
+          ? entries.some(row => row.kind === 'manual' && row.snapshot === e.before &&
+              (row.observation.key ?? row.observation.criterion) === e.key && row.observation.status === 'failed')
+          : attempts.some(a => a.snapshot === e.before && a.profile === link.profile && a.check === link.check &&
+              a.status === 'failed' && (link.case ? a.report?.cases.some(c => c.id === link.case &&
+                c.status === 'failed') : a.exitCode !== null && a.exitCode !== 0))
+        if (!failed || e.before === snapshot || !outcomes.some(o => o.key === e.key && o.status === 'passed'))
+          issues.push(reason('REGRESSION_REQUIRED',ref,e.id + ' — нужны воспроизведение до и успех после правки'))
+      }
+      issues.push(reason('BLOCKER',hash,ref + ' — ' + (e.kind === 'blocker' ? e.text :
+        e.kind === 'defect' ? e.id : 'Есть замечания ревью')))
+    }
+  }
+  const counts: Record<string,number> = {}
+  for (const o of outcomes) counts[o.status] = (counts[o.status] ?? 0) + 1
+  const summary = {total:outcomes.length,passed:counts.passed ?? 0,counts}
+  // A project may identify its own test tree. With no mapping treat all
+  // inputs of an automatic profile as potential changes to its verifier.
+  const guards = profiles.flatMap(p => [...(p.guards ?? (p.checks ? p.inputs : [])),
+    ...(p.checks ?? []).flatMap(c => [c.program,...c.args].map(a => p.cwd === '.' ? a : p.cwd + '/' + a))])
+  const changedChecks = diff.filter(({path}) => guards.some(g => g === path || path.startsWith(g + '/')))
+  const review = digest([snapshot,scope,entries.filter(e => e.kind !== 'note' &&
+    (e.kind !== 'claim' || e.status === 'cancelled')),attempts])
+  return {issues, data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
+    diff,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,
+    changedChecks,checkReview:digest([snapshot,changedChecks]),risks:plan.risks ?? [],tasks:plan.tasks,source:plan.source}}
 }

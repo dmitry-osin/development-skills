@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "id": "SAVE-01",
+  "goal": "Сохранить документы без потери несохранённых правок",
+  "paths": [
+    "src",
+    "tests",
+    "tools/report.mjs",
+    "docs/save.md"
+  ],
+  "source": {
+    "path": "docs/save.md",
+    "section": "SAVE-01"
+  },
+  "tasks": [
+    {
+      "id": "TASK-17"
+    },
+    {
+      "id": "TASK-18",
+      "dependsOn": [
+        "TASK-17"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "Успех одного файла и отмена другого дают частичный итог с обоими исходами",
+      "checks": [
+        {
+          "task": "TASK-17",
+          "type": "cases",
+          "profile": "local",
+          "check": "mixed",
+          "case": "partial"
+        }
+      ]
+    },
+    {
+      "id": "AC-2",
+      "expected": "После перезапуска доступна несохранённая правка второго файла",
+      "checks": [
+        {
+          "task": "TASK-18",
+          "type": "manual",
+          "profile": "native",
+          "check": "restart",
+          "procedure": "Отменить второй файл, перезапустить приложение и сверить текст с исходной правкой."
+        }
+      ]
+    }
+  ],
+  "risks": [
+    "Потеря правок при отмене записи"
+  ]
+}
