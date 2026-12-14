@@ -16,9 +16,9 @@ export function save(file, value) {
   writeFileSync(file, JSON.stringify(value))
 }
 
-export function run(args, input, nodeArgs = []) {
+export function run(args, input, nodeArgs = [],options = {}) {
   const cmd = spawnSync(process.execPath, [...nodeArgs, cli, ...args, '--json'],
-    {encoding: 'utf8', input: JSON.stringify(input)})
+    {encoding: 'utf8', input: JSON.stringify(input),...options})
   assert.equal(cmd.stderr, '')
   assert.ok(Number.isInteger(cmd.status), 'CLI did not exit normally')
   return {exit: cmd.status, ...JSON.parse(cmd.stdout)}

@@ -1,12 +1,13 @@
+import { ensureWritableRun } from './discover.js'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmdirSync, unlinkSync } from 'node:fs'
+import { constants, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { compatible, type Programs } from '../core/check.js'
 import { expected, parseAttempt, parseReport, verdict, type Status } from '../core/attempt.js'
-import { digest, Failure, identifier, nonempty, requireData } from '../core/model.js'
-import { create, inspect, readHistory, readJson, sequence, type Location } from './files.js'
+import { digest, Failure, identifier, nonempty, requireData, type Manifest } from '../core/model.js'
+import { create, inspect, manifest, plainPath, readHistory, readJson, sequence, type Location } from './files.js'
 
 type Result = {status:Status,detail:string,exitCode:number|null,report?:ReturnType<typeof parseReport>}
 type Options = {profile?:string,check?:string,apply?:string,analysis?:string,repeat?:boolean,task?:string}
@@ -56,10 +57,39 @@ async function execute(root:string, cmd:Programs[string], ids:string[], runId:st
   }
 }
 
+// External state can serve a read-only source tree. Run the program against
+// the same bytes in a fresh directory, without copying repository metadata.
+async function executeCopy(loc:Location,files:Manifest,cmd:Programs[string],ids:string[],runId:string) {
+  const parent = realpathSync.native(loc.state)
+  const root = mkdtempSync(join(parent,'run-copy-'))
+  const copy = {...loc,root}
+  try {
+    for (const [path] of files) {
+      const file = join(loc.root,path)
+      plainPath(file)
+      const out = join(root,path)
+      mkdirSync(dirname(out),{recursive:true})
+      copyFileSync(file,out,constants.COPYFILE_EXCL)
+    }
+    const before = digest(files)
+    requireData(digest(manifest(copy))===before,'Не удалось подготовить копию')
+    const result = await execute(root,cmd,ids,runId)
+    if (digest(manifest(copy))!==before)
+      return {...result,status:'error' as const,detail:'CHANGED_DURING_RUN'}
+    return result
+  } finally {
+    plainPath(root)
+    requireData(dirname(root)===parent && realpathSync.native(root)===root,'Неожиданный путь копии')
+    rmSync(root,{recursive:true})
+  }
+}
+
 export async function runCheck(loc: Location,id:string,options:Options) {
   const profile = identifier(options.profile)
   const check = identifier(options.check)
-  const {plan,data,issues} = inspect(loc,id,options.task)
+  const {plan,data,issues,files} = inspect(loc,id,options.task)
+  if (issues.some(i=>i.code==='HANDOFF_CONFLICT'))
+    throw new Failure(3,'HANDOFF_CONFLICT','Сначала сверьте продолжения')
   requireData(!issues.some(i => ['SCOPE_CHANGED','SOURCE_CHANGED'].includes(i.code)),'Изменены условия проверки')
   const ids = expected(plan,profile,check)
   requireData(data.outcomes.some(o => o.profile === profile && o.check === check),'Проверка вне задачи')
@@ -69,12 +99,14 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   const prior = options.repeat ? readHistory(dir,plan,true) : data.attempts
   const analysis = options.analysis === undefined ? undefined : nonempty(options.analysis,'analysis')
   const preview = {mode,work:id,scope:data.scope,profile,check,root:loc.root,state:loc.state,
+    executionRoot:loc.external ? join(loc.state,'run-copy-*') : loc.root,
     executable:cmd.program === 'node' ? process.execPath : resolve(loc.root,cmd.cwd,cmd.program),
     command:cmd,cases:ids,snapshot:data.snapshot,environment:data.environment,review:data.review,
     history:digest(prior),analysis}
   const planId = digest(preview)
   if (options.apply === undefined) return {...preview,planId}
   requireData(planId === options.apply,'Устаревший план запуска')
+  ensureWritableRun(loc)
   const runId = randomUUID()
   const lock = join(dir,'.running')
   create(lock,{runId,planId})
@@ -86,6 +118,7 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   try {
     result = !compatible(data.profiles.find(p => p.id === profile)!) || !cmd.binary
       ? {status:'unavailable',detail:'Нет программы или совместимого стенда',exitCode:null}
+      : loc.external ? await executeCopy(loc,files,cmd,ids,runId)
       : await execute(loc.root,cmd,ids,runId)
     if (current().review !== data.review)
       result = {...result,status:'error',detail:'CHANGED_DURING_RUN'}

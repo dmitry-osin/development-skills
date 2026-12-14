@@ -1,10 +1,10 @@
 import { assess, type Attempt } from './attempt.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-dev.2'
+export const version = '0.2.0-dev.3'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
-function changes(before: Manifest, after: Manifest) {
+export function changes(before: Manifest, after: Manifest) {
   const from = new Map(before)
   const to = new Map(after)
   return [...new Set([...from.keys(), ...to.keys()])].sort()
@@ -21,7 +21,7 @@ export function compatible(p: Profile) {
 }
 
 export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], profiles: Profile[],
-    programs: Programs, attempts: Attempt[], focus?: string) {
+    programs: Programs, attempts: Attempt[], focus?: string, sourceHash?:string) {
   const issues: Reason[] = []
   const baseline = digest(base)
   const snapshot = digest([baseline, work, profiles, files, programs, environment])
@@ -33,11 +33,11 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const profileChanged = digest(base.profiles ?? []) !== digest(profiles)
   if (digest(plan) !== digest(work) || profileChanged)
     issues.push(reason('SCOPE_CHANGED',work.id,'Условия или профили изменились после начала работы'))
-  if (!diff.length) issues.push(reason('NO_CHANGE', work.id, 'Изменений относительно исходной версии нет'))
+  if (!diff.some(d => d.path !== plan.source?.path)) issues.push(reason('NO_CHANGE', work.id, 'Изменений относительно исходной версии нет'))
   for (const {path} of diff) {
     if (!plan.paths.some(p => path === p || path.startsWith(p + '/')))
       issues.push(reason('OUT_OF_SCOPE',path,'Изменение вне указанных путей'))
-    if (path === plan.source?.path)
+    if (path === plan.source?.path && (!base.sourceHash || base.sourceHash !== sourceHash))
       issues.push(reason('SOURCE_CHANGED',path,'Изменился исходный документ требования'))
   }
   const claims = entries.filter(e => e.kind === 'claim')
@@ -113,9 +113,10 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const guards = profiles.flatMap(p => [...(p.guards ?? (p.checks ? p.inputs : [])),
     ...(p.checks ?? []).flatMap(c => [c.program,...c.args].map(a => p.cwd === '.' ? a : p.cwd + '/' + a))])
   const changedChecks = diff.filter(({path}) => guards.some(g => g === path || path.startsWith(g + '/')))
-  const review = digest([snapshot,scope,entries.filter(e => e.kind !== 'note' &&
-    (e.kind !== 'claim' || e.status === 'cancelled')),attempts])
-  return {issues, data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
-    diff,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,
+  const evidence = entries.filter(e => e.kind !== 'note' && (e.kind !== 'claim' || e.status === 'cancelled'))
+  const review = digest([snapshot,scope,evidence,attempts])
+  const workReview = focus ? digest([snapshot,(plan.tasks ?? [plan]).map(t=>t.id).sort(),evidence,attempts]) : review
+  return {issues,workReview,data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
+    paths:plan.paths,card:plan.card,sourceHash,diff,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,
     changedChecks,checkReview:digest([snapshot,changedChecks]),risks:plan.risks ?? [],tasks:plan.tasks,source:plan.source}}
 }

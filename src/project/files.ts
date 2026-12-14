@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, lstatSync, unlinkSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { continuation, handoffInput, heads, parseContext, type Transfer } from '../core/handoff.js'
+import { gitState } from './git.js'
 import { parseAttempt } from '../core/attempt.js'
 import { evaluate, type Programs } from '../core/check.js'
-import { digest, Failure, identifier, nonempty, object, parseBaseline, parseEntry,
+import { digest, Failure, hashField, identifier, nonempty, object, parseBaseline, parseEntry,
   parseWork, parseProfiles, validateLinks, reason, type Profile, type Work, unique, relativePath, requireData, type Baseline, type Manifest } from '../core/model.js'
 
 function inside(parent: string, child: string) {
@@ -86,7 +88,7 @@ export function project(loc: Location) {
   return config(loc).projectId
 }
 
-export function init(loc: Location, apply?: string) {
+export function init(loc: Location, apply?: string): Location & {changes:string[],projectId?:string,planId?:string} {
   const path = join(loc.state, 'project.json')
   plainPath(path)
   if (existsSync(path)) return { ...loc, projectId: project(loc), changes: [] }
@@ -102,11 +104,11 @@ export function init(loc: Location, apply?: string) {
   return {...loc, changes: [path], projectId}
 }
 
-function manifest(loc: Location) {
+export function manifest(loc: Location) {
   const files: Manifest = []
   function scan(dir: string, prefix: string) {
     for (const name of readdirSync(dir).sort()) {
-      if (!prefix && (name === '.git' || (!loc.external && name === '.devskills'))) continue
+      if (name === '.git' || (!prefix && !loc.external && name === '.devskills')) continue
       const path = join(dir, name)
       const key = relativePath(prefix + name)
       const stat = lstatSync(path)
@@ -139,25 +141,35 @@ function programs(loc: Location, profiles: Profile[]) {
   return result
 }
 
-function checkSection(loc: Location, work: Work) {
+function sectionHash(loc: Location, work: Work) {
   const source = work.source
   if (!source?.section) return
   requireData(/\.(md|markdown)$/i.test(source.path),'Раздел ожидается в Markdown')
   const bytes = readFileSync(join(loc.root,source.path))
   const lines = new TextDecoder('utf-8',{fatal:true}).decode(bytes).split(/\r?\n/)
   let fence = ''
-  let count = 0
-  for (const line of lines) {
+  let start = -1
+  let level = 0
+  let end = lines.length
+  for (const [i,line] of lines.entries()) {
     if (fence) {
       if (line.trim().startsWith(fence) && !line.trim().split(fence[0]).join('')) fence = ''
       continue
     }
     const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line)
     if (opening) { fence = opening[1]; continue }
-    const title = /^ {0,3}#{1,6}\s+(.+)$/.exec(line)?.[1].replace(/\s+#+\s*$/,'').trim()
-    if (title === source.section) count++
+    const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)/.exec(line)
+    if (!heading) continue
+    const n = heading[1].length
+    if (level && n <= level && end === lines.length) end = i
+    if (heading[2]?.replace(/\s+#+\s*$/,'').trim() === source.section) {
+      requireData(start === -1,'Неоднозначный заголовок ' + source.section)
+      start = i
+      level = n
+    }
   }
-  requireData(count === 1,'Не найден однозначный заголовок ' + source.section)
+  requireData(start !== -1,'Не найден заголовок ' + source.section)
+  return digest(lines.slice(start,end).join('\n').trimEnd())
 }
 
 function inputs(work: Work, profiles: Profile[], files: Manifest) {
@@ -190,25 +202,47 @@ export function start(loc: Location, id: string) {
   if (existsSync(file)) throw new Failure(3, 'ALREADY_STARTED', 'Исходная версия уже зафиксирована')
   const files = manifest(loc)
   inputs(work,profiles,files)
-  checkSection(loc,work)
+  const sourceHash = sectionHash(loc,work)
+  const git = gitState(loc)
   programs(loc,profiles)
-  const base: Baseline = {schemaVersion: 1, projectId, work, ...(profiles.length ? {profiles} : {}), files}
+  const base: Baseline = {schemaVersion: 1, projectId, work, ...(profiles.length ? {profiles} : {}), files,
+    ...(sourceHash ? {sourceHash} : {}), ...(git ? {git} : {})}
   create(file, base)
-  return {projectId, baseline: digest(base), work}
+  return {projectId, baseline: digest(base), work,git,sourceHash}
 }
 
 function records(loc: Location, base: Baseline) {
   const dir = join(loc.state, 'records', base.work.id)
   plainPath(dir)
-  if (!existsSync(dir)) return []
-  return readdirSync(dir).sort().map(file => {
+  const transfers:Transfer[] = []
+  const entries = []
+  const history = []
+  if (existsSync(dir)) for (const file of readdirSync(dir).sort()) {
     const row = object(readJson(join(dir, file)),
-      ['schemaVersion','id','projectId','workId','time','entry'], 'Протокол')
+      ['schemaVersion','id','projectId','workId','time','entry'], 'Протокол',['author','snapshot','context'])
     requireData(file === identifier(row.id) + '.json' && row.projectId === base.projectId &&
       row.workId === base.work.id, 'Несовпадение ID протокола')
     requireData(Number.isFinite(Date.parse(nonempty(row.time, 'time'))), 'Некорректная дата')
-    return parseEntry(row.entry, base.work)
-  })
+    const id = identifier(row.id)
+    const time = nonempty(row.time,'time')
+    const author = row.author===undefined ? 'unknown' : nonempty(row.author,'author')
+    const snapshot = row.snapshot===undefined ? undefined : hashField(row.snapshot)
+    if ((row.entry as {kind?:unknown} | null)?.kind==='handoff') {
+      const entry = handoffInput(row.entry,base.work)
+      const context = parseContext(row.context)
+      const payload = {projectId:base.projectId,workId:base.work.id,time,author,snapshot,entry,context}
+      requireData(snapshot===entry.snapshot && digest(payload)===id,'Изменена передача ' + id)
+      transfers.push({id,time,author,entry,context})
+      history.push({id,time,author,snapshot,entry,runs:context.runs})
+    } else {
+      requireData(!('context' in row),'Неожиданный контекст')
+      const entry = parseEntry(row.entry,base.work)
+      entries.push(entry)
+      history.push({id,time,author,snapshot,entry})
+    }
+  }
+  history.sort((a,b)=>a.time.localeCompare(b.time) || a.id.localeCompare(b.id))
+  return {entries,history,transfers}
 }
 
 export function readHistory(dir: string, work: Work, repeat = false, running = false) {
@@ -237,12 +271,19 @@ export function inspect(loc: Location, id: string, focus?: string, running = fal
   const files = manifest(loc)
   inputs(base.work,base.profiles ?? [],base.files)
   inputs(work,profiles,files)
-  // A changed source is already blocked by evaluate. Keep its diff available.
-  if (work.source && new Map(files).get(work.source.path) === new Map(base.files).get(work.source.path))
-    checkSection(loc,work)
+  let sourceHash: string | undefined
+  try { sourceHash = sectionHash(loc,work) }
+  catch (e) {
+    if (!(e instanceof Failure || e instanceof TypeError) || !work.source ||
+        new Map(files).get(work.source.path) === new Map(base.files).get(work.source.path)) throw e
+    // Keep the diff and show SOURCE_CHANGED for a missing or ambiguous heading.
+  }
   const attempts = readHistory(join(loc.state,'runs',id),base.work,false,running)
-  const result = evaluate(base,work,files,records(loc,base),profiles,programs(loc,profiles),attempts,focus)
-  return {...result,plan:base.work}
+  const {entries,history,transfers} = records(loc,base)
+  const result = evaluate(base,work,files,entries,profiles,programs(loc,profiles),attempts,focus,sourceHash)
+  const tips = heads(transfers)
+  if (tips.length>1) result.issues.push(reason('HANDOFF_CONFLICT',id,'Продолжения требуют сверки'))
+  return {...result,plan:base.work,base,files,history,transfers,tips}
 }
 
 export function workIds(loc: Location) {
@@ -290,8 +331,10 @@ export function resolveSelection(loc: Location, id: string, focus?: string) {
   throw new Failure(2,'UNKNOWN_ID','Нет начатой работы или задачи ' + id)
 }
 
-export function verify(loc: Location, id:string, focus?:string) {
-  const result = inspect(loc,id,focus)
+export function verify(loc: Location, id:string, focus?:string, reading=false) {
+  const result = inspect(loc,id,focus,reading)
+  if (reading && existsSync(join(loc.state,'runs',id,'.running')))
+    result.issues.push(reason('RUN_CONFLICT',id,'Проверка выполняется или была прервана'))
   const related = relatedScopes(loc,id,result.data)
   for (const link of related) {
     for (const task of link.tasks) {
@@ -302,13 +345,84 @@ export function verify(loc: Location, id:string, focus?:string) {
   return {...result,data:{...result.data,related}}
 }
 
-export function record(loc: Location, id: string, input: unknown) {
-  const entry = parseEntry(input, task(loc, id))
-  const {data, issues} = inspect(loc, id)
-  if (issues.some(e => e.code === 'SCOPE_CHANGED'))
+export function overview(loc: Location,id:string,focus?:string) {
+  const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true)
+  const git = gitState(loc)
+  const handoff = continuation(transfers,files,git,{...data,review:workReview})
+  if (issues.some(i=>i.code==='RUN_CONFLICT') && handoff.status==='current')
+    handoff.status = 'changed'
+  const lastRun = data.attempts.at(-1)
+  const lastManual = history.filter(r=>r.entry.kind==='manual').at(-1)
+  const lastCheck = !lastRun || (lastManual && lastManual.time>lastRun.time) ? lastManual : lastRun
+  return {issues,data:{...data,id,git:git ?? null,initialGit:base.git ?? null,handoff,lastCheck,history}}
+}
+
+export function draft(loc:Location,id:string) {
+  if (workIds(loc).includes(id) || !existsSync(join(loc.state,'work',identifier(id)+'.json'))) return
+  const work = task(loc,id)
+  validateLinks(work,config(loc).profiles)
+  return {...work,started:false}
+}
+
+export function status(loc:Location) {
+  const {projectId,profiles} = config(loc)
+  const started = workIds(loc)
+  const dir = join(loc.state,'work')
+  plainPath(dir)
+  const drafts = existsSync(dir) ? readdirSync(dir).map(name=>{
+    requireData(name.endsWith('.json'),'Неизвестный файл задания ' + name)
+    return identifier(name.slice(0,-5))
+  }) : []
+  const ids = unique([...new Set([...started,...drafts])].sort())
+  const works = ids.map(id=>{
+    if (!started.includes(id)) {
+      const work = task(loc,id)
+      validateLinks(work,profiles)
+      return {id,goal:work.goal,card:work.card,started:false}
+    }
+    const {issues,data} = overview(loc,id)
+    return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,claims:data.claims,
+      handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,issues}
+  })
+  return {projectId,works}
+}
+
+// Publish complete records in one filesystem operation. The exclusive
+// fallback also preserves existing records on volumes without hard links.
+function publish(loc:Location,path:string,value:unknown) {
+  plainPath(path)
+  mkdirSync(dirname(path),{recursive:true})
+  const tmp = join(loc.state,'.record-'+randomUUID()+'.tmp')
+  create(tmp,value)
+  try {
+    linkSync(tmp,path)
+  } catch (e) {
+    if (!['EPERM','ENOTSUP','EXDEV','ENOSYS','ERR_ACCESS_DENIED'].includes((e as NodeJS.ErrnoException).code ?? ''))
+      throw e
+    create(path,value)
+  } finally { unlinkSync(tmp) }
+}
+
+export function record(loc: Location, id: string, input: unknown, author='unknown') {
+  nonempty(author,'author')
+  const {data,issues,plan,files,tips} = inspect(loc,id)
+  const transfer = (input as {kind?:unknown} | null)?.kind==='handoff'
+  const entry = transfer ? handoffInput(input,plan) : parseEntry(input,plan)
+  if (issues.some(e => e.code === 'SCOPE_CHANGED' || e.code === 'SOURCE_CHANGED'))
     throw new Failure(1, 'SCOPE_CHANGED', 'Условия изменены')
   if ('snapshot' in entry && entry.snapshot !== data.snapshot)
     throw new Failure(1, 'STALE', 'Снимок изменился. Повторите наблюдение')
+  const row = {projectId:data.projectId,workId:id,time:new Date().toISOString(),author,snapshot:data.snapshot,entry}
+  if (entry.kind==='handoff') {
+    if (digest(tips)!==digest(entry.parents))
+      throw new Failure(3,'HANDOFF_CONFLICT','Состав передач изменился. Повторите resume и сверьте продолжения')
+    const git = gitState(loc)
+    const context = {files,runs:data.attempts.map(a=>a.runId),review:data.review,...(git?{git}:{})}
+    const recordId = digest({...row,context})
+    publish(loc,join(loc.state,'records',id,recordId+'.json'),{schemaVersion:1,id:recordId,...row,context})
+    return {recordId}
+  }
+  if (tips.length>1) throw new Failure(3,'HANDOFF_CONFLICT','Сначала сверьте продолжения')
   // One manual result per snapshot and criterion. Retrying identical input is
   // idempotent. Conflicting observations remain visible and block the review.
   const uuid = entry.kind === 'manual' ? digest([data.projectId, id, entry]) : randomUUID()
@@ -318,9 +432,8 @@ export function record(loc: Location, id: string, input: unknown) {
     requireData(digest(parseEntry(row.entry, task(loc,id))) === digest(entry), 'Конфликт наблюдения')
     return {recordId: uuid}
   }
-  create(path, {
-    schemaVersion: 1, id: uuid, projectId: data.projectId, workId: id,
-    time: new Date().toISOString(), entry
+  publish(loc,path, {
+    schemaVersion: 1, id: uuid, ...row
   })
   return {recordId: uuid}
 }

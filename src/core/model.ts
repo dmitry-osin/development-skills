@@ -96,7 +96,7 @@ export function closure(tasks: Task[], focus?: string) {
 }
 
 export function parseWork(value: unknown) {
-  const w = object(value, ['schemaVersion','id','goal','paths','criteria'], 'Задание', ['tasks','source','risks'])
+  const w = object(value, ['schemaVersion','id','goal','paths','criteria'], 'Задание', ['tasks','source','risks','card'])
   const paths = unique(list(w.paths,'paths').map(relativePath))
   const tasks = 'tasks' in w ? list(w.tasks,'tasks').map(value => {
     const t = object(value,['id'],'Задача',['dependsOn'])
@@ -130,6 +130,7 @@ export function parseWork(value: unknown) {
     ...(source ? {source:{path:relativePath(source.path),
       ...('section' in source ? {section:nonempty(source.section,'section')} : {})}} : {}),
     ...(tasks ? {tasks} : {}),
+    ...('card' in w ? {card:nonempty(w.card,'card')} : {}),
     ...('risks' in w ? {risks:list(w.risks,'risks').map(r => nonempty(r,'risk'))} : {}),
     criteria}
 }
@@ -187,7 +188,24 @@ export function validateLinks(work: Work, profiles: Profile[]) {
 }
 
 export type Manifest = [string, string][]
-export type Baseline = {schemaVersion: 1, projectId: string, work: Work, profiles?: Profile[], files: Manifest}
+export type GitState = {available:false} | {available:true,head:string|null,branch:string|null,
+  index:string,staged:string[],unstaged:string[],untracked:string[],conflicts:string[],lineEndings:string[]}
+
+export function parseGit(value:unknown): GitState {
+  if ((value as {available?:unknown} | null)?.available === false) {
+    object(value,['available'],'Git')
+    return {available:false}
+  }
+  const g = object(value,['available','head','branch','index','staged','unstaged','untracked','conflicts','lineEndings'],'Git')
+  requireData(g.available === true,'Некорректное состояние Git')
+  const paths = (v:unknown) => list(v,'Git',true).map(relativePath)
+  return {available:true,head:g.head === null ? null : nonempty(g.head,'HEAD'),
+    branch:g.branch === null ? null : nonempty(g.branch,'branch'),index:hashField(g.index),
+    staged:paths(g.staged),unstaged:paths(g.unstaged),untracked:paths(g.untracked),conflicts:paths(g.conflicts),lineEndings:paths(g.lineEndings)}
+}
+
+export type Baseline = {schemaVersion: 1, projectId: string, work: Work, profiles?: Profile[],
+  files: Manifest,sourceHash?:string,git?:GitState}
 
 export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -198,16 +216,22 @@ export function hashField(value: unknown) {
   return value
 }
 
-export function parseBaseline(value: unknown): Baseline {
-  const b = object(value, ['schemaVersion', 'projectId', 'work', 'files'], 'Исходная версия', ['profiles'])
-  requireData(Array.isArray(b.files), 'Нет списка исходных файлов')
-  const files = b.files.map((pair): [string, string] => {
+export function parseManifest(value:unknown): Manifest {
+  const files = list(value,'files',true).map((pair): [string, string] => {
     requireData(Array.isArray(pair) && pair.length === 2, 'Неверное описание файла')
     return [relativePath(pair[0]), hashField(pair[1])]
   })
   requireData(new Set(files.map(([path]) => path)).size === files.length, 'Повтор файла')
+  return files
+}
+
+export function parseBaseline(value: unknown): Baseline {
+  const b = object(value, ['schemaVersion', 'projectId', 'work', 'files'], 'Исходная версия',
+    ['profiles','sourceHash','git'])
   return { schemaVersion: 1, projectId: identifier(b.projectId), work: parseWork(b.work),
-    ...(b.profiles !== undefined ? {profiles:parseProfiles(b.profiles)} : {}), files }
+    ...(b.profiles !== undefined ? {profiles:parseProfiles(b.profiles)} : {}), files:parseManifest(b.files),
+    ...('sourceHash' in b ? {sourceHash:hashField(b.sourceHash)} : {}),
+    ...('git' in b ? {git:parseGit(b.git)} : {}) }
 }
 
 export function parseObservation(value: unknown) {

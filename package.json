@@ -1,6 +1,6 @@
 {
   "name": "development-skills",
-  "version": "0.2.0-dev.2",
+  "version": "0.2.0-dev.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,11 +12,14 @@
   "files": [
     "dist",
     "examples",
+    "skills",
     "docs",
     "tests/fixtures/FIX-1",
     "tests/fixture.mjs",
     "tests/save.mjs",
     "tests/graph.test.mjs",
+    "tests/connect.test.mjs",
+    "tests/continue.test.mjs",
     "tests/runs.test.mjs",
     "tests/audit.test.mjs",
     "pilot/README.md"

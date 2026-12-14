@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
 import { digest, Failure, identifier, nonempty, reason, requireData, type Reason } from '../core/model.js'
-import { init, resolveSelection, verify, location, readJson, record, start } from '../project/files.js'
+import { install } from '../project/install.js'
+import { discover, doctor } from '../project/discover.js'
+import { resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
 import { runCheck } from '../project/run.js'
 import { audit, diagnose, installedAuthority } from '../project/audit.js'
 
 const help = [
-  'Development Skills • этап 2, проверки по задачам',
-  'devskills --root PATH [--state EXTERNAL_PATH] [--json] COMMAND',
-  '  init [--apply PLAN_ID]   Просмотр или создание конфигурации',
+  'Development Skills • этап 3, подключение и продолжение работы',
+  'devskills [--root PATH] [--state EXTERNAL_PATH] [--json] COMMAND',
+  '  doctor                  Корень, Git, доступные возможности',
+  '  init [--agents codex,claude] [--apply PLAN_ID]',
+  '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
+  '  status [ID]             Задания, история и состояние проверок',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '  resume ID               Сравнить с исходной версией',
-  '  record ID --input FILE  Записать наблюдение, ревью, дефект, долг или статус (- для stdin)',
+  '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
   '                         Просмотр или выполнение одной программы',
   '  verify ID [--task T]    Только готовность к ревью',
@@ -38,7 +43,7 @@ function report(exit: number, result: string, data: unknown, reasons: Reason[] =
 
 async function main() {
   const {values, positionals} = parseArgs({args, allowPositionals: true, options: {
-    root: {type: 'string'}, state: {type: 'string'}, json: {type: 'boolean'},
+    author:{type:'string'}, agents:{type:'string'}, root: {type: 'string'}, state: {type: 'string'}, json: {type: 'boolean'},
     help: {type: 'boolean', short: 'h'}, required: {type: 'boolean'},
     done:{type:'boolean'},task:{type:'string'},check:{type:'string'},profile:{type:'string'},
     repeat:{type:'boolean'},analysis:{type:'string'},
@@ -51,7 +56,7 @@ async function main() {
   }
   const [action,id] = positionals
   const options = new Map([
-    ['init',['apply']], ['resume',['start']], ['record',['input']],
+    ['doctor',[]], ['init',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start']], ['record',['input','author']], ['status',[]],
     ['verify',['task']], ['audit',['required','done']],
     ['run',['profile','check','task','repeat','analysis','apply']]
   ])
@@ -60,26 +65,35 @@ async function main() {
   command = action
   requireData(Object.keys(values).every(key => ['root','state','json',...allowed].includes(key)),
     'Параметр неприменим к этой команде')
-  const single = action === 'init' || action === 'audit'
+  const single = (action==='status' && id===undefined) || ['doctor','init','uninstall','audit'].includes(action)
   requireData(positionals.length === (single ? 1 : 2), 'Проверьте число аргументов')
   if (action === 'audit') {
     requireData(!!values.required !== !!values.done, 'Выберите --required или --done')
     if (values.done) {
       command = 'audit --done'
-      const {issues,claims} = diagnose(location(nonempty(values.root,'--root'),values.state))
+      const {issues,claims} = diagnose(discover(values.root,values.state).loc)
       return report(issues.length ? 1 : 0,issues.length ? 'blocked' : 'diagnostic_only',{claims},issues)
     }
     command = 'audit --required'
     const owner = installedAuthority()
-    const loc = location(nonempty(values.root, '--root'), values.state)
+    const {loc} = discover(values.root,values.state)
     const result = audit(loc, owner)
     scope = result.scope
     return report(result.exit, result.result, result.data, result.issues)
   }
-  const loc = location(nonempty(values.root, '--root'), values.state)
-  if (action === 'init') {
-    const plan = init(loc, values.apply)
-    return report(0, 'planId' in plan ? 'preview' : 'initialized', plan)
+  const {loc,via} = discover(values.root,values.state,action==='doctor')
+  if (action==='doctor') return report(0,'diagnosis',doctor(loc,via))
+  if (action === 'init' || action==='uninstall') {
+    const plan = install(loc,action==='uninstall',values.agents,values.apply)
+    if (plan.conflicts.length) return report(3,'blocked',plan,
+      plan.conflicts.map(path=>reason('INSTALL_CONFLICT',path,'Чужой или изменённый навык')))
+    return report(0, 'planId' in plan ? 'preview' : action==='init' ? 'initialized' : 'uninstalled', plan)
+  }
+  if (action==='status' && !id) {
+    const data = status(loc)
+    const conflicts = data.works.flatMap(w=>(w.issues ?? []).filter(i=>
+      i.code==='HANDOFF_CONFLICT' || i.code==='RUN_CONFLICT'))
+    return report(conflicts.length?3:0,conflicts.length?'conflict':'list',data,conflicts)
   }
   scope = {work:identifier(id),task:values.task}
   if (action === 'run') {
@@ -93,12 +107,20 @@ async function main() {
   if (values.start) return report(0, 'started', start(loc,id))
   if (action === 'record') {
     const file = nonempty(values.input, '--input')
-    return report(0, 'recorded', record(loc,id,readJson(file === '-' ? 0 : file)))
+    return report(0, 'recorded', record(loc,id,readJson(file === '-' ? 0 : file),values.author))
   }
-  const selected = action === 'verify' ? resolveSelection(loc,id,values.task) : {work:id}
+  if (action==='status') {
+    const pending = draft(loc,id)
+    if (pending) return report(0,'draft',pending)
+  }
+  const selected = resolveSelection(loc,id,values.task)
   scope = selected
+  if (action==='resume' || action==='status') {
+    const {issues,data} = overview(loc,selected.work,selected.task)
+    const conflict = data.handoff.status==='conflict' || issues.some(i=>i.code==='RUN_CONFLICT')
+    return report(conflict?3:0,conflict?'conflict':'overview',data,issues)
+  }
   const {issues,data} = verify(loc,selected.work,selected.task)
-  if (action === 'resume') return report(0, 'overview', data, issues)
   return issues.length ? report(1,'blocked',data,issues) : report(0,'ready_for_review',data)
 }
 

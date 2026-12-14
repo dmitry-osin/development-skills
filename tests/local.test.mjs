@@ -54,7 +54,7 @@ test('invalid input, duplicate criteria, unknown semantics and occupied state',t
   const f = folders(t)
   save(join(f.loc.state,'unrelated.json'),{})
   assert.equal(run([...f.args,'init']).exit,2)
-  assert.equal(run(['init']).exit,2)
+  assert.equal(run(['init'],undefined,[],{cwd:f.root}).exit,2)
   assert.equal(run(['--root',f.root,'--state',join(f.root,'nested'),'init']).exit,2)
 })
 
