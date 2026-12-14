@@ -95,8 +95,54 @@ export function closure(tasks: Task[], focus?: string) {
   return paths
 }
 
+type Expectation = {id:string,expected:string}
+
+function texts(value:unknown,label:string) {
+  return list(value,label).map(text=>nonempty(text,label))
+}
+
+function parseQuestion(value:unknown,criteria:Expectation[],draft:boolean) {
+  const q = object(value,['id','criterion','input','outcomes','impact','question'],
+    'Вопрос',draft ? ['decision'] : [])
+  const criterion = criteria.find(c=>c.id===q.criterion)
+  requireData(criterion,'Вопрос ссылается на неизвестный критерий')
+  const outcomes = unique(texts(q.outcomes,'outcomes').map(s=>s.trim()))
+  requireData(outcomes.length>=2,'Нужны разные исходы для одного входа')
+  const d = 'decision' in q ? object(q.decision,['previousExpected','expected','reason'],'Уточнение') : undefined
+  if (d) requireData(d.expected===criterion.expected,'Решение относится к другой версии критерия')
+  return {id:identifier(q.id),criterion:criterion.id,input:nonempty(q.input,'input'),outcomes,
+    impact:nonempty(q.impact,'impact'),question:nonempty(q.question,'question'),
+    ...(d ? {decision:{previousExpected:nonempty(d.previousExpected,'previousExpected'),
+      expected:criterion.expected,reason:nonempty(d.reason,'reason')}} : {})}
+}
+
+function details(w:Record<string,unknown>,criteria:Expectation[],paths:string[]) {
+  const f = 'feature' in w ? object(w.feature,['user','invariants','failure','recovery'],'Функция') : undefined
+  const questions = 'questions' in w ? list(w.questions,'questions',true).map(q=>parseQuestion(q,criteria,true)) : undefined
+  if (questions) unique(questions.map(q=>q.id))
+  const fileMap = 'fileMap' in w ? list(w.fileMap,'fileMap').map(v=>{
+    const item = object(v,['path','kind','owner','dependsOn','criterion'],'Файл')
+    const path = relativePath(item.path)
+    requireData(paths.some(p=>path===p || path.startsWith(p+'/')),'Файл вне разрешённых путей ' + path)
+    requireData(item.kind==='new' || item.kind==='existing','Укажите new или existing')
+    requireData(criteria.some(c=>c.id===item.criterion),'Нет критерия для ' + path)
+    const dependsOn = unique(list(item.dependsOn,'dependsOn',true).map(relativePath))
+    requireData(!dependsOn.includes(path),'Файл зависит от себя')
+    return {path,kind:item.kind,owner:nonempty(item.owner,'owner'),dependsOn,criterion:identifier(item.criterion)}
+  }) : undefined
+  if (fileMap) unique(fileMap.map(f=>f.path))
+  const a = 'adr' in w ? object(w.adr,['choice','alternatives','reason'],'ADR') : undefined
+  return {
+    ...(f ? {feature:{user:nonempty(f.user,'user'),invariants:texts(f.invariants,'invariants'),
+      failure:nonempty(f.failure,'failure'),recovery:nonempty(f.recovery,'recovery')}} : {}),
+    ...(questions ? {questions} : {}),...(fileMap ? {fileMap} : {}),
+    ...(a ? {adr:{choice:nonempty(a.choice,'choice'),alternatives:texts(a.alternatives,'alternatives'),
+      reason:nonempty(a.reason,'reason')}} : {})
+  }
+}
+
 export function parseWork(value: unknown) {
-  const w = object(value, ['schemaVersion','id','goal','paths','criteria'], 'Задание', ['tasks','source','risks','card'])
+  const w = object(value, ['schemaVersion','id','goal','paths','criteria'], 'Задание', ['tasks','source','risks','card','feature','questions','fileMap','adr'])
   const paths = unique(list(w.paths,'paths').map(relativePath))
   const tasks = 'tasks' in w ? list(w.tasks,'tasks').map(value => {
     const t = object(value,['id'],'Задача',['dependsOn'])
@@ -132,7 +178,7 @@ export function parseWork(value: unknown) {
     ...(tasks ? {tasks} : {}),
     ...('card' in w ? {card:nonempty(w.card,'card')} : {}),
     ...('risks' in w ? {risks:list(w.risks,'risks').map(r => nonempty(r,'risk'))} : {}),
-    criteria}
+    ...details(w,criteria,paths),criteria}
 }
 
 export type Work = ReturnType<typeof parseWork>
@@ -247,6 +293,11 @@ export function parseEntry(value: unknown, work: Work) {
   if (kind === 'note' || kind === 'blocker') {
     const item = object(value, ['kind', 'text'], 'Запись')
     return { kind, text: nonempty(item.text, 'text') } as const
+  }
+  if (kind==='question') {
+    const row = object(value,['kind','snapshot','item'],'Вопрос ревью')
+    const item = parseQuestion(row.item,work.criteria,false)
+    return {kind,snapshot:hashField(row.snapshot),item} as const
   }
   if (kind === 'manual') {
     const item = object(value, ['kind','snapshot','observation'], 'Запись')

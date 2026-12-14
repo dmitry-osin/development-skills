@@ -182,6 +182,16 @@ function inputs(work: Work, profiles: Profile[], files: Manifest) {
     requireData(files.some(([f]) => f === work.source?.path),'Нет документа требования')
 }
 
+function validateMap(work:Work,files:Manifest) {
+  if (!work.fileMap) return
+  const existing = new Map(files)
+  for (const file of work.fileMap) {
+    requireData(existing.has(file.path)===(file.kind==='existing'),'Неверный исходный статус ' + file.path)
+    for (const dep of file.dependsOn)
+      requireData(existing.has(dep) || work.fileMap.some(f=>f.path===dep),'Неизвестная зависимость ' + dep)
+  }
+}
+
 function task(loc: Location, id: string) {
   const work = parseWork(readJson(join(loc.state, 'work', identifier(id) + '.json')))
   requireData(work.id === id, 'ID задания отличается от имени файла')
@@ -202,6 +212,7 @@ export function start(loc: Location, id: string) {
   if (existsSync(file)) throw new Failure(3, 'ALREADY_STARTED', 'Исходная версия уже зафиксирована')
   const files = manifest(loc)
   inputs(work,profiles,files)
+  validateMap(work,files)
   const sourceHash = sectionHash(loc,work)
   const git = gitState(loc)
   programs(loc,profiles)
@@ -270,6 +281,7 @@ export function inspect(loc: Location, id: string, focus?: string, running = fal
   const work = task(loc, id)
   const files = manifest(loc)
   inputs(base.work,base.profiles ?? [],base.files)
+  validateMap(base.work,base.files)
   inputs(work,profiles,files)
   let sourceHash: string | undefined
   try { sourceHash = sectionHash(loc,work) }
@@ -360,8 +372,12 @@ export function overview(loc: Location,id:string,focus?:string) {
 export function draft(loc:Location,id:string) {
   if (workIds(loc).includes(id) || !existsSync(join(loc.state,'work',identifier(id)+'.json'))) return
   const work = task(loc,id)
-  validateLinks(work,config(loc).profiles)
-  return {...work,started:false}
+  const files = manifest(loc)
+  inputs(work,config(loc).profiles,files)
+  validateMap(work,files)
+  const sourceHash = sectionHash(loc,work)
+  const questions = (work.questions ?? []).filter(q=>!q.decision)
+  return {...work,started:false,revision:digest(work),sourceHash,openQuestions:questions.map(q=>q.id)}
 }
 
 export function status(loc:Location) {
@@ -412,6 +428,8 @@ export function record(loc: Location, id: string, input: unknown, author='unknow
     throw new Failure(1, 'SCOPE_CHANGED', 'Условия изменены')
   if ('snapshot' in entry && entry.snapshot !== data.snapshot)
     throw new Failure(1, 'STALE', 'Снимок изменился. Повторите наблюдение')
+  if (entry.kind==='question') requireData(!data.questions.some(q=>q.id.toUpperCase()===entry.item.id.toUpperCase()),
+    'Повтор ID вопроса')
   const row = {projectId:data.projectId,workId:id,time:new Date().toISOString(),author,snapshot:data.snapshot,entry}
   if (entry.kind==='handoff') {
     if (digest(tips)!==digest(entry.parents))

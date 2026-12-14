@@ -1,6 +1,6 @@
 {
   "name": "development-skills",
-  "version": "0.2.0-dev.3",
+  "version": "0.2.0-dev.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,6 +20,7 @@
     "tests/graph.test.mjs",
     "tests/connect.test.mjs",
     "tests/continue.test.mjs",
+    "tests/scenarios.test.mjs",
     "tests/runs.test.mjs",
     "tests/audit.test.mjs",
     "pilot/README.md"

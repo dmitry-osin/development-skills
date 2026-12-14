@@ -8,7 +8,7 @@ import { runCheck } from '../project/run.js'
 import { audit, diagnose, installedAuthority } from '../project/audit.js'
 
 const help = [
-  'Development Skills • этап 3, подключение и продолжение работы',
+  'Development Skills • этап 4, сценарии разработки и проверки',
   'devskills [--root PATH] [--state EXTERNAL_PATH] [--json] COMMAND',
   '  doctor                  Корень, Git, доступные возможности',
   '  init [--agents codex,claude] [--apply PLAN_ID]',

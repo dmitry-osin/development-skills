@@ -1,7 +1,7 @@
 import { assess, type Attempt } from './attempt.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-dev.3'
+export const version = '0.2.0-dev.4'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -44,9 +44,28 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const debts = entries.filter(e => e.kind === 'debt').map(d =>
     ({...d, overdue:!!d.due && d.due < new Date().toISOString().slice(0,10)}))
   const reviews = entries.filter(e => e.kind === 'review')
+    .map(e=>({...e,current:e.snapshot===snapshot}))
   const defects = entries.filter(e => e.kind === 'defect')
   requireData(new Set(defects.map(d => d.id)).size === defects.length,'Повтор ID дефекта')
   const links = obligations(plan).filter(o => paths.has(o.task))
+  const questions = [...(plan.questions ?? []),...entries.filter(e=>e.kind==='question').map(e=>e.item)]
+  if (new Set(questions.map(q=>q.id.toUpperCase())).size!==questions.length)
+    issues.push(reason('QUESTION_CONFLICT',plan.id,'Конфликт ID вопросов'))
+  const relevant = (criterion:string) => links.some(o=>o.criterion===criterion)
+  for (const q of questions)
+    if (!q.decision && relevant(q.criterion))
+      issues.push(reason('OPEN_QUESTION',q.criterion+'/'+q.id,q.question))
+  const mapped = plan.fileMap ?? []
+  if (mapped.length) {
+    for (const {path} of diff) if (!mapped.some(f=>f.path===path) && path!==plan.source?.path)
+      issues.push(reason('UNPLANNED_FILE',path,'Изменение не указано в карте файлов'))
+    const actual = new Map(files)
+    for (const f of mapped.filter(f=>relevant(f.criterion))) {
+      if (!actual.has(f.path)) issues.push(reason('MISSING_FILE',f.path,'Файл из плана отсутствует'))
+      for (const path of f.dependsOn) if (!actual.has(path))
+        issues.push(reason('MISSING_DEPENDENCY',path,'Файл нужен для ' + f.path))
+    }
+  }
   const outcomes = links.map(o => {
     const ref = o.key
     const path = paths.get(o.task)!.join(' → ')
@@ -114,9 +133,11 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
     ...(p.checks ?? []).flatMap(c => [c.program,...c.args].map(a => p.cwd === '.' ? a : p.cwd + '/' + a))])
   const changedChecks = diff.filter(({path}) => guards.some(g => g === path || path.startsWith(g + '/')))
   const evidence = entries.filter(e => e.kind !== 'note' && (e.kind !== 'claim' || e.status === 'cancelled'))
-  const review = digest([snapshot,scope,evidence,attempts])
+  const scoped = evidence.filter(e=>e.kind!=='question' || relevant(e.item.criterion))
+  const review = digest([snapshot,scope,scoped,attempts])
   const workReview = focus ? digest([snapshot,(plan.tasks ?? [plan]).map(t=>t.id).sort(),evidence,attempts]) : review
   return {issues,workReview,data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
+    revision:digest(plan),feature:plan.feature,questions,fileMap:plan.fileMap,adr:plan.adr,
     paths:plan.paths,card:plan.card,sourceHash,diff,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,
     changedChecks,checkReview:digest([snapshot,changedChecks]),risks:plan.risks ?? [],tasks:plan.tasks,source:plan.source}}
 }

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "BUG-1",
+  "goal": "Устранить ложный общий успех при отмене B",
+  "paths": [
+    "src/save.mjs",
+    "tests/mixed.mjs"
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "При исходах saved и cancelled модель возвращает partial и оба исхода",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Передать saved и cancelled в summarize. До исправления воспроизвести saved, после правки сравнить сводку и оба результата."
+        }
+      ]
+    }
+  ]
+}
