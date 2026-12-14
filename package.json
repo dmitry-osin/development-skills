@@ -1,6 +1,6 @@
 {
   "name": "development-skills",
-  "version": "0.2.0-dev.4",
+  "version": "0.2.0-rc.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,25 +10,29 @@
     "devskills": "./dist/cli/main.js"
   },
   "files": [
-    "dist",
+    "dist/cli/*.js",
+    "dist/core/*.js",
+    "dist/project/*.js",
+    "src/**/*.ts",
+    "tsconfig.json",
+    "docs/*.md",
     "examples",
-    "skills",
-    "docs",
+    "skills/*/SKILL.md",
     "tests/fixtures/FIX-1",
-    "tests/fixture.mjs",
-    "tests/save.mjs",
-    "tests/graph.test.mjs",
-    "tests/connect.test.mjs",
-    "tests/continue.test.mjs",
-    "tests/scenarios.test.mjs",
-    "tests/runs.test.mjs",
-    "tests/audit.test.mjs",
-    "pilot/README.md"
+    "tests/*.mjs",
+    "pilot/README.md",
+    "pilot/policy.mjs",
+    "pilot/check.mjs",
+    "pilot/src/*.mjs",
+    "pilot/test/*.mjs",
+    "tools/p0.mjs",
+    "tools/p0/*.mjs"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "check:p0": "node tools/p0.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

@@ -1,0 +1,84 @@
+0.2.0-rc.1  Windows x64  Node.js 26.14.0
+
+node --test --test-reporter=tap tests/*.test.mjs
+ok 1 - AT-27: actual CLI never uses a project or state file as authority
+ok 2 - AT-27: unchanged result with all boxes marked still has no deliverable
+ok 3 - AT-27: broken link reported as passed by the author still needs owner observation
+ok 4 - AT-27: current decision, unrelated note, changed bytes and new blocker
+ok 5 - AT-27: changing the original and the working contract together cannot shrink scope
+ok 6 - AT-27: omission or duplicate observations cannot replace a second criterion
+ok 7 - AT-27: revocation supersedes success and missing latest decision cannot restore it
+ok 8 - AT-27: empty scope and unrelated project are not accepted
+ok 9 - AT-27 fixture: separate read-only process recomputes positive and negative verdicts
+ok 10 - AT-01: no marker, explicit root, empty repo, nested repo, local config and missing git binary
+ok 11 - AT-01/02/04: detached mixed Go and JS project, existing board and staged changes stay intact
+ok 12 - AT-03/22: stale plan, unknown file, changed copy, case conflict and partial update
+ok 13 - AT-04/26: external read-only source, history available without write access or Git
+ok 14 - AT-03: interrupted first install resumes without overwriting an unknown replacement
+ok 15 - AT-06: section ignores preceding text and fenced examples but includes subheadings
+ok 16 - AT-10: CLI sessions recover exact test, constraints, debt, remaining work and changed files
+ok 17 - AT-11: concurrent CLI writers never overwrite a continuation
+ok 18 - AT-11/27: merged branches require explicit reconciliation and cannot silently restore approval
+ok 19 - AT-10/26: status sees drafts, references, notes and unannounced changes
+ok 20 - AT-26: external execution writes only to disposable copy and rejects changed inputs
+ok 21 - AT-09: missing tasks, cycles, duplicate links, unassigned tasks and absent profiles fail before start
+ok 22 - AT-09/18: partial acceptance on a separate copy leaves native SAVE-01 pending
+ok 23 - AT-09/14/15: two tasks per criterion, model restart with artifact, owner risk review
+ok 24 - AT-17/18: done and archive are claims, chain includes Z and cancellation blocks X
+ok 25 - AT-13: profile, procedure, rule, test, source and added file invalidate approval, notes do not
+ok 26 - AT-09: shared task needs all baselines and an independent decision for both requirements
+ok 27 - AT-09: a missing, duplicated or fenced-only source heading is rejected
+ok 28 - AT-26: standalone CLI, external=false
+ok 29 - AT-26: standalone CLI, external=true
+ok 30 - invalid input, duplicate criteria, unknown semantics and occupied state
+ok 31 - corrupt work and unknown record are never silently ignored
+ok 32 - no write access: overview works, recording fails without touching the result
+ok 33 - bad observation cannot be hidden behind another passed on the same input
+ok 34 - changed paths include additions and removals, not only permitted targets
+ok 35 - state directory cannot redirect writes through a junction
+ok 36 - internal workspace can be handed to the owner at a new path
+ok 37 - repeating an observation is idempotent, conflicting duplicates block the snapshot
+ok 38 - A: two empty Git roots, spaces and Cyrillic, no first commit
+ok 39 - FIX-1 fixture agrees with the published manual contract
+ok 40 - AT-17: document pilot limitations, without the Backlog CLI
+ok 41 - AT-21: package version and exit classes match in text and JSON
+ok 42 - AT-22: ambient test value is absent in child, CLI and saved evidence
+ok 43 - AT-12: CLI preview, argv, stale approval, passed attempt cannot be supplied via record
+ok 44 - AT-12/14: only exact cases and successful termination count
+ok 45 - AT-12: a successful build never satisfies a separate named case
+ok 46 - AT-14: skip, unavailable environment, cancellation, timeout, crash and unstable retries
+ok 47 - AT-15/27: a stubbed test plus a second agent review and passing repeat cannot silently weaken tests
+ok 48 - AT-16: linked failing case, debt, regression, owner resolution and disappearing blocker
+ok 49 - AT-18/27: copied attempt, late failure, lost run and revocation invalidate approval
+ok 50 - AT-15: without explicit guards any change to check inputs needs a snapshot-specific assessment
+ok 51 - AT-14/15: mandatory missing artifact, scoped finding and unrelated task
+ok 52 - AT-05: draft, ambiguity and clarification keep different versions and validate references
+ok 53 - AT-05: open questions block only applicable criteria, even after a green check and owner decision
+ok 54 - AT-07: compare the file map with Git, including unexpected changes inside a permitted directory
+ok 55 - AT-19: migrate a legacy work-only install, compare both complete kits, preserve foreign copies
+ok 56 - AT-20 protocol only: fresh processes in both directions, external=false
+ok 57 - AT-20 protocol only: fresh processes in both directions, external=true
+# tests 57
+# suites 0
+# pass 57
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+
+node --test --test-reporter=tap pilot/test/*.test.mjs
+ok 1 - a current review and completed checks are accepted
+ok 2 - Done alone cannot replace criteria and review
+ok 3 - stale reviews and unconfigured checks block acceptance
+ok 4 - missing dependencies and open blockers count, unrelated debt does not
+ok 5 - missing, failed or skipped cases cannot satisfy a criterion
+ok 6 - TASK-1 AC1: all saved
+ok 7 - TASK-1 AC2: mixed results retain document identity and outcome
+ok 8 - TASK-1 AC3: none saved, including an empty batch
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0

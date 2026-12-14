@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { version } from '../core/check.js'
 import { parseArgs } from 'node:util'
 import { digest, Failure, identifier, nonempty, reason, requireData, type Reason } from '../core/model.js'
 import { install } from '../project/install.js'
@@ -8,7 +9,8 @@ import { runCheck } from '../project/run.js'
 import { audit, diagnose, installedAuthority } from '../project/audit.js'
 
 const help = [
-  'Development Skills • этап 4, сценарии разработки и проверки',
+  'Development Skills ' + version,
+  'devskills --version [--json]',
   'devskills [--root PATH] [--state EXTERNAL_PATH] [--json] COMMAND',
   '  doctor                  Корень, Git, доступные возможности',
   '  init [--agents codex,claude] [--apply PLAN_ID]',
@@ -32,6 +34,7 @@ function report(exit: number, result: string, data: unknown, reasons: Reason[] =
   reasons.sort((a,b) => a.ref.localeCompare(b.ref) || a.code.localeCompare(b.code))
   const payload = {schemaVersion: 1, command, scope, result, reasons, data}
   if (args.includes('--json')) console.log(JSON.stringify(payload))
+  else if (result === 'version') console.log(version)
   else if (result === 'help') console.log(help)
   else {
     console.log(command, scope.task ?? scope.requirement ?? scope.work ?? '', result)
@@ -42,15 +45,23 @@ function report(exit: number, result: string, data: unknown, reasons: Reason[] =
 }
 
 async function main() {
-  const {values, positionals} = parseArgs({args, allowPositionals: true, options: {
-    author:{type:'string'}, agents:{type:'string'}, root: {type: 'string'}, state: {type: 'string'}, json: {type: 'boolean'},
+  const {values, positionals, tokens} = parseArgs({args, allowPositionals: true, tokens:true, options: {
+    version:{type:'boolean'}, author:{type:'string'}, agents:{type:'string'}, root: {type: 'string'}, state: {type: 'string'}, json: {type: 'boolean'},
     help: {type: 'boolean', short: 'h'}, required: {type: 'boolean'},
     done:{type:'boolean'},task:{type:'string'},check:{type:'string'},profile:{type:'string'},
     repeat:{type:'boolean'},analysis:{type:'string'},
     start: {type: 'boolean'}, input: {type: 'string'}, apply: {type: 'string'}
   }})
+  const supplied = tokens.filter(t=>t.kind==='option').map(t=>t.name)
+  requireData(new Set(supplied).size===supplied.length,'Параметр передан несколько раз')
+  if (values.version) {
+    requireData(positionals.length===0 && Object.keys(values).every(k=>['version','json'].includes(k)),
+      'Запрос версии выполняется отдельно')
+    command = 'version'
+    return report(0,'version',{version})
+  }
   if (values.help || args.length === 0) {
-    requireData(Object.keys(values).every(k => ['root','state','help','json'].includes(k)),
+    requireData(positionals.length===0 && Object.keys(values).every(k => ['root','state','help','json'].includes(k)),
       'Справка не выполняет действие')
     return report(0,'help',{help})
   }

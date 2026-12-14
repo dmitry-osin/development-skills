@@ -2,6 +2,8 @@
 
 Локальный инструмент для разработки с Codex и Claude Code. CLI проверяет задачи и их зависимости, запускает согласованные проверки и отделяет готовность к ревью от решения владельца. Git и Backlog.md в целевом проекте необязательны.
 
+[Кандидат 0.2.0-rc.1, установка и проверка P0](docs/phase-05.md) · Независимая приёмка остаётся открытой.
+
 [Пять навыков, вызовы и результаты испытаний](docs/phase-04.md) · [Подключить проект и передать работу следующей сессии](docs/phase-03.md)
 
 [Пройти пример SAVE-01 и посмотреть ревью этапа 2](docs/phase-02.md) · [Пройти пример FIX-1](docs/manual.md) · [Результаты этапов 0 и 1 и ревью](docs/phase-01.md)
@@ -9,6 +11,7 @@
 ```powershell
 npm.cmd ci --ignore-scripts
 npm.cmd test
+node dist/cli/main.js --version
 node dist/cli/main.js doctor --json
 node dist/cli/main.js --help
 ```
