@@ -1,0 +1,28 @@
+{
+  "name": "development-skills",
+  "version": "0.2.0-dev.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18 <27"
+  },
+  "bin": {
+    "devskills": "./dist/cli/main.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "docs",
+    "tests/fixtures/FIX-1",
+    "pilot/README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}
