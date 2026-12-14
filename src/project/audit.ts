@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assess } from '../core/attempt.js'
 import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData } from '../core/model.js'
-import { inspect, readHistory, relatedScopes, manifest, workIds, plainPath, readJson, type Location } from './files.js'
+import { inspect, readHistory, relatedScopes, config, manifest, workIds, plainPath, readJson, type Location } from './files.js'
 
 // This is a deployment prerequisite, not a way to infer an OS identity.
 // Neither the working copy nor process arguments select the owner's policy.
@@ -163,7 +163,7 @@ export function diagnose(loc: Location) {
   // A single diagnostic invocation shares one tree and one set of parsed bases.
   // Never reuse them in the two independent reads of the required audit.
   const ids = workIds(loc)
-  const files = ids.length ? manifest(loc) : []
+  const files = ids.length ? manifest(loc,config(loc).excludeDirs) : []
   const all = new Map(ids.map(id=>[id,inspect(loc,id,undefined,false,files)]))
   const bases = new Map([...all].map(([id,row])=>[id,row.base]))
   function focused(id:string,task:string) {

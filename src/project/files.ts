@@ -6,7 +6,7 @@ import { requirements } from '../core/spec.js'
 import { gitState } from './git.js'
 import { parseAttempt } from '../core/attempt.js'
 import { evaluate, type Programs } from '../core/check.js'
-import { digest, Failure, hashField, identifier, nonempty, object, parseBaseline, parseEntry,
+import { digest, excludedDirs, Failure, hashField, identifier, nonempty, object, parseBaseline, parseEntry,
   parseWork, parseProfiles, validateLinks, reason, type Profile, type Work, unique, relativePath, requireData, type Baseline, type Manifest } from '../core/model.js'
 
 function inside(parent: string, child: string) {
@@ -77,11 +77,11 @@ export function location(rootArg: string, stateArg?: string) {
 
 export type Location = ReturnType<typeof location>
 
-function config(loc: Location) {
+export function config(loc: Location) {
   const config = object(readJson(join(loc.state, 'project.json')),
-    ['schemaVersion', 'projectId', 'root'], 'Конфигурация',['profiles'])
+    ['schemaVersion', 'projectId', 'root'], 'Конфигурация',['profiles','excludeDirs'])
   requireData(config.root === (loc.external ? loc.root : '.'), 'Состояние принадлежит другому корню')
-  return {projectId:identifier(config.projectId),
+  return {projectId:identifier(config.projectId),excludeDirs:excludedDirs(config.excludeDirs),
     profiles:config.profiles === undefined ? [] : parseProfiles(config.profiles)}
 }
 
@@ -105,7 +105,8 @@ export function init(loc: Location, apply?: string): Location & {changes:string[
   return {...loc, changes: [path], projectId}
 }
 
-export function manifest(loc: Location) {
+export function manifest(loc: Location, excludeDirs:string[] = []) {
+  const skip = new Set(excludeDirs)
   const files: Manifest = []
   function scan(dir: string, prefix: string) {
     for (const name of readdirSync(dir).sort()) {
@@ -113,6 +114,10 @@ export function manifest(loc: Location) {
       const path = join(dir, name)
       const key = relativePath(prefix + name)
       const stat = lstatSync(path)
+      if (skip.has(key)) {
+        requireData(stat.isDirectory(),'Исключать можно только обычные каталоги: '+key)
+        continue
+      }
       if (stat.isDirectory()) scan(path, key + '/')
       else {
         requireData(stat.isFile(), 'Недопустимый тип файла или ссылка: ' + key)
@@ -181,7 +186,22 @@ function sectionHash(loc: Location, work: Work) {
   return digest(lines.slice(start,end).join('\n').trimEnd())
 }
 
-function inputs(work: Work, profiles: Profile[], files: Manifest) {
+function inputs(loc:Location, work: Work, profiles: Profile[], files: Manifest, excludeDirs:string[] = []) {
+  if (excludeDirs.length) {
+    const required = [...work.paths, ...(work.source?[work.source.path]:[]),
+      ...(work.fileMap ?? []).flatMap(f=>[f.path,...f.dependsOn]),
+      ...work.criteria.flatMap(c=>c.checks.flatMap(ch=>ch.artifact ? [ch.artifact] : [])),
+      ...profiles.flatMap(p=>[...p.inputs,...(p.guards ?? [])])]
+      .map(path=>resolve(loc.root,path).toLowerCase())
+    const commands = profiles.flatMap(p=>[resolve(loc.root,p.cwd),
+      ...(p.checks ?? []).flatMap(c=>[c.program,...c.args].map(a=>resolve(loc.root,p.cwd,a)))])
+      .map(path=>path.toLowerCase())
+    for (const dir of excludeDirs) {
+      const path = resolve(loc.root,dir).toLowerCase()
+      requireData(!required.some(p=>inside(path,p) || inside(p,path)) && !commands.some(p=>inside(path,p)),
+        'Исключение перекрывает путь работы или проверки: '+dir)
+    }
+  }
   validateLinks(work,profiles)
   for (const p of profiles) {
     for (const path of p.inputs)
@@ -214,18 +234,19 @@ function basePath(loc: Location, id: string) {
 }
 
 export function start(loc: Location, id: string) {
-  const {projectId,profiles} = config(loc)
+  const {projectId,profiles,excludeDirs} = config(loc)
   const work = task(loc, id)
   const file = basePath(loc, id)
   plainPath(file)
   if (existsSync(file)) throw new Failure(3, 'ALREADY_STARTED', 'Исходная версия уже зафиксирована')
-  const files = manifest(loc)
-  inputs(work,profiles,files)
+  const files = manifest(loc,excludeDirs)
+  inputs(loc,work,profiles,files,excludeDirs)
   validateMap(work,files)
   const sourceHash = sectionHash(loc,work)
   const git = gitState(loc)
   programs(loc,profiles)
   const base: Baseline = {schemaVersion: 1, projectId, work, ...(profiles.length ? {profiles} : {}), files,
+    ...(excludeDirs.length ? {excludeDirs} : {}),
     ...(sourceHash ? {sourceHash} : {}), ...(git ? {git} : {})}
   create(file, base)
   return {projectId, baseline: digest(base), work,git,sourceHash}
@@ -284,14 +305,15 @@ export function sequence(index: number) {
 }
 
 export function inspect(loc: Location, id: string, focus?: string, running = false, snapshot?: Manifest) {
-  const {projectId,profiles} = config(loc)
+  const {projectId,profiles,excludeDirs} = config(loc)
   const base = parseBaseline(readJson(basePath(loc, id)))
   requireData(base.projectId === projectId && base.work.id === id, 'Чужая исходная версия')
   const work = task(loc, id)
-  const files = snapshot ?? manifest(loc)
-  inputs(base.work,base.profiles ?? [],base.files)
+  requireData(digest(base.excludeDirs ?? [])===digest(excludeDirs),'Изменились исключения относительно исходной версии')
+  const files = snapshot ?? manifest(loc,excludeDirs)
+  inputs(loc,base.work,base.profiles ?? [],base.files,excludeDirs)
   validateMap(base.work,base.files)
-  inputs(work,profiles,files)
+  inputs(loc,work,profiles,files,excludeDirs)
   let sourceHash: string | undefined
   try { sourceHash = sectionHash(loc,work) }
   catch (e) {
@@ -366,23 +388,48 @@ export function verify(loc: Location, id:string, focus?:string, reading=false) {
   return {...result,data:{...result.data,related}}
 }
 
+// A byte change still invalidates evidence. Explain only exact, reversible
+// line-ending conversions relative to one unambiguous handoff.
+function checkoutEol(loc:Location,previous:Manifest,files:Manifest) {
+  const hashes = new Map(previous)
+  const lf:string[] = [], crlf:string[] = []
+  for (const [path,hash] of files) {
+    const expected = hashes.get(path)
+    if (!expected || expected===hash) continue
+    const file = join(loc.root,path)
+    plainPath(file)
+    const bytes = readFileSync(file)
+    if (bytes.includes(0) || !bytes.includes(10)) continue
+    const text = bytes.toString('latin1')
+    const normalized = text.replaceAll('\r\n','\n')
+    if (normalized.includes('\r')) continue
+    const matches = (value:string)=>createHash('sha256').update(value,'latin1').digest('hex')===expected
+    if (matches(normalized)) lf.push(path)
+    else if (matches(normalized.replaceAll('\n','\r\n'))) crlf.push(path)
+  }
+  return lf.length || crlf.length ? {lf,crlf} : undefined
+}
+
 export function overview(loc: Location,id:string,focus?:string) {
   const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true)
   const git = gitState(loc)
   const handoff = continuation(transfers,files,git,{...data,review:workReview})
+  const tip = handoff.heads.length===1 && transfers.find(t=>t.id===handoff.heads[0])
+  const eol = tip ? checkoutEol(loc,tip.context.files,files) : undefined
   if (issues.some(i=>i.code==='RUN_CONFLICT') && handoff.status==='current')
     handoff.status = 'changed'
   const lastRun = data.attempts.at(-1)
   const lastManual = history.filter(r=>r.entry.kind==='manual').at(-1)
   const lastCheck = !lastRun || (lastManual && lastManual.time>lastRun.time) ? lastManual : lastRun
-  return {issues,data:{...data,id,git:git ?? null,initialGit:base.git ?? null,handoff,lastCheck,history}}
+  return {issues,data:{...data,id,git:git ?? null,initialGit:base.git ?? null,handoff,lastCheck,history,checkoutEol:eol}}
 }
 
 export function draft(loc:Location,id:string) {
   if (workIds(loc).includes(id) || !existsSync(join(loc.state,'work',identifier(id)+'.json'))) return
   const work = task(loc,id)
-  const files = manifest(loc)
-  inputs(work,config(loc).profiles,files)
+  const {profiles,excludeDirs} = config(loc)
+  const files = manifest(loc,excludeDirs)
+  inputs(loc,work,profiles,files,excludeDirs)
   validateMap(work,files)
   const sourceHash = sectionHash(loc,work)
   const questions = (work.questions ?? []).filter(q=>!q.decision)

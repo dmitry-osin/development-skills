@@ -257,7 +257,17 @@ export function parseGit(value:unknown): GitState {
     staged:paths(g.staged),unstaged:paths(g.unstaged),untracked:paths(g.untracked),conflicts:paths(g.conflicts),lineEndings:paths(g.lineEndings)}
 }
 
-export type Baseline = {schemaVersion: 1, projectId: string, work: Work, profiles?: Profile[],
+// Opt-in, literal project-relative directories. Never interpret glob patterns.
+export function excludedDirs(value:unknown) {
+  if (value===undefined) return []
+  return unique(list(value,'excludeDirs',true).map(v=>{
+    const dir = relativePath(v)
+    requireData(!/^\.devskills(\/|$)/i.test(dir),'Нельзя исключить служебные записи')
+    return dir
+  })).sort()
+}
+
+export type Baseline = {schemaVersion: 1, projectId: string, work: Work, profiles?: Profile[], excludeDirs?: string[],
   files: Manifest,sourceHash?:string,git?:GitState}
 
 export function digest(value: unknown) {
@@ -280,8 +290,9 @@ export function parseManifest(value:unknown): Manifest {
 
 export function parseBaseline(value: unknown): Baseline {
   const b = object(value, ['schemaVersion', 'projectId', 'work', 'files'], 'Исходная версия',
-    ['profiles','sourceHash','git'])
+    ['profiles','sourceHash','git','excludeDirs'])
   return { schemaVersion: 1, projectId: identifier(b.projectId), work: parseWork(b.work),
+    ...(b.excludeDirs !== undefined ? {excludeDirs:excludedDirs(b.excludeDirs)} : {}),
     ...(b.profiles !== undefined ? {profiles:parseProfiles(b.profiles)} : {}), files:parseManifest(b.files),
     ...('sourceHash' in b ? {sourceHash:hashField(b.sourceHash)} : {}),
     ...('git' in b ? {git:parseGit(b.git)} : {}) }

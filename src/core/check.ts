@@ -1,7 +1,7 @@
 import { assess, type Attempt } from './attempt.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.2'
+export const version = '0.2.0-rc.3'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -76,6 +76,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
     const current = observations.filter(e => e.snapshot === snapshot).map(e => e.observation)
     const history = attempts.filter(a => a.profile === o.profile && a.check === o.check)
     const latest = history.at(-1)
+    const reported = o.case ? latest?.report?.cases.find(c=>c.id===o.case) : undefined
     let status: string
     if (o.profile && (!profile || !compatible(profile))) {
       status = 'unavailable'
@@ -83,7 +84,13 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
     } else if (o.type !== 'manual') {
       const cmd = programs[o.profile + '/' + o.check]
       status = assess(history,snapshot,environment,digest(cmd ?? null))
-      if (status !== 'passed') problem(status.toUpperCase(),latest?.detail ?? 'Проверка не запускалась')
+      if (status !== 'passed') {
+        const detail = latest?.detail ?? 'Проверка не запускалась'
+        if (status==='stale') problem('STALE','Изменился снимок, команда или среда. Повторите проверку')
+        else if (reported?.status==='passed')
+          problem(status.toUpperCase(), 'Случай '+o.case+' прошёл, весь запуск не засчитан ('+status+'). '+detail)
+        else problem(status.toUpperCase(), reported ? reported.id+' — '+reported.observed : detail)
+      }
     } else if (!current.length) {
       status = observations.length ? 'stale' : 'pending'
       problem(observations.length ? 'STALE' : 'MISSING_OBSERVATION','Нет актуального наблюдения')
@@ -98,7 +105,8 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
       status = 'error'
       problem('MISSING_ARTIFACT','Недоступен обязательный артефакт')
     } else status = 'passed'
-    return {...o,id:o.criterion,status,path,observations:current,runId:latest?.runId}
+    return {...o,id:o.criterion,status,path,observations:current,runId:latest?.runId,
+      ...(reported && status!=='stale' && profile && compatible(profile) ? {caseResult:reported} : {})}
   })
   const blockers: {hash:string,entry:Entry}[] = []
   for (const e of entries) {

@@ -2,7 +2,7 @@ import { accessSync, constants, lstatSync, readdirSync, realpathSync } from 'nod
 import { dirname, join } from 'node:path'
 import { Failure, requireData } from '../core/model.js'
 import { version } from '../core/check.js'
-import { location, plainPath, project, type Location } from './files.js'
+import { location, plainPath, config, type Location } from './files.js'
 import { executable, gitState } from './git.js'
 
 export function discover(root?: string, state?: string, diagnostic=false) {
@@ -36,19 +36,23 @@ export function writable(path:string) {
   } catch { return false }
 }
 
-export function doctor(loc:Location,via:string) {
+export function doctor(loc:Location,via:string,brief=false) {
   const file = join(loc.state,'project.json')
   plainPath(file)
   const known = !!lstatSync(file,{throwIfNoEntry:false})
-  const projectId = known ? project(loc) : undefined
+  const settings = known ? config(loc) : undefined
+  const projectId = settings?.projectId
   const stateEntry = lstatSync(loc.state,{throwIfNoEntry:false})
   const stateWritable = writable(loc.state)
   const rootWritable = writable(loc.root)
   const occupied = !known && !!stateEntry && (!stateEntry.isDirectory() || !!readdirSync(loc.state).length)
-  const git = gitState(loc)
+  const state = gitState(loc)
+  const git = brief && state?.available ? {available:true,branch:state.branch,head:state.head,
+    counts:{staged:state.staged.length,unstaged:state.unstaged.length,untracked:state.untracked.length,
+      conflicts:state.conflicts.length,lineEndings:state.lineEndings.length}} : state
   const tools = Object.fromEntries(['git','codex','claude','backlog'].map(tool =>
     [tool,!!executable(tool,loc.root)]))
-  return {...loc,via,version,projectId,initialized:known,tools,git:git ?? null,
+  return {...loc,via,version,projectId,excludeDirs:settings?.excludeDirs,initialized:known,tools,git:git ?? null,
     occupied,rootWritable,stateWritable,
     capabilities:{explicitRootRequired:via==='cwd',read:known,record:known && stateWritable,
       skills:!occupied && !loc.external && rootWritable && stateWritable && writable(join(loc.root,'.agents')) && writable(join(loc.root,'.claude')),

@@ -15,7 +15,7 @@ const help = [
   'Development Skills ' + version,
   'devskills --version [--json]',
   'devskills [--root PATH] [--state EXTERNAL_PATH] [--json] COMMAND',
-  '  doctor                  Корень, Git, доступные возможности',
+  '  doctor [--brief]        Корень, Git, доступные возможности',
   '  init [--agents codex,claude] [--apply PLAN_ID]',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
   '  status [ID]             Задания, история и состояние проверок',
@@ -24,7 +24,7 @@ const help = [
   '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
   '                         Просмотр или выполнение одной программы',
-  '  verify ID [--task T]    Только готовность к ревью',
+  '  verify ID [--task T] [--brief]  Только готовность к ревью',
   '  audit --done            Диагностика локальных заявлений',
   '  audit --required        Только в независимой установке владельца',
   '  board ID --cli FILE --input FILE [--apply PLAN_ID]   Связать с Backlog.md',
@@ -73,9 +73,9 @@ async function main() {
   }
   const [action,id] = positionals
   const options = new Map([
-    ['doctor',[]], ['init',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief']], ['record',['input','author']], ['status',[]],
+    ['doctor',['brief']], ['init',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief']], ['record',['input','author']], ['status',[]],
     ['board',['cli','input','apply']],['import',['input','apply']],['release',['input']],
-    ['verify',['task']], ['audit',['required','done']],
+    ['verify',['task','brief']], ['audit',['required','done']],
     ['run',['profile','check','task','repeat','analysis','apply']]
   ])
   const allowed = options.get(action)
@@ -119,7 +119,7 @@ async function main() {
     const plan = board(loc,id,nonempty(values.cli,'--cli'),input(),values.apply)
     return report(0,values.apply===undefined?'preview':'linked',plan)
   }
-  if (action==='doctor') return report(0,'diagnosis',doctor(loc,via))
+  if (action==='doctor') return report(0,'diagnosis',doctor(loc,via,values.brief))
   if (action === 'init' || action==='uninstall') {
     const plan = install(loc,action==='uninstall',values.agents,values.apply)
     if (plan.conflicts.length) return report(3,'blocked',plan,
@@ -158,13 +158,16 @@ async function main() {
     if (values.brief) {
       const {id,goal,snapshot,summary,blockers,handoff,lastCheck,debts} = data
       const links = ['status '+id, 'verify '+id, 'resume '+id]
-      const short = {id,goal,snapshot,summary,links,blockers:blockers.map(b=>b.hash),
+      const eol = data.checkoutEol
+      const checkoutEol = eol && {lf:eol.lf.length,crlf:eol.crlf.length,
+        hint:'Окончания строк отличаются от передачи. Ожидаемые пути см. в resume '+id+' --json, data.checkoutEol'}
+      const short = {id,goal,snapshot,summary,links,checkoutEol,blockers:blockers.map(b=>b.hash),
         handoff:{status:handoff.status,next:handoff.next},lastCheck,debts}
       const argsSize = (value:unknown)=>Buffer.byteLength(JSON.stringify(value,null,2))
       if (argsSize([short,issues])<12000)
         return report(conflict?3:0,'brief',short,issues)
       const codes = [...new Set(issues.map(i=>i.code))]
-      return report(conflict?3:0,'brief',{id,snapshot,summary,links,truncated:true,
+      return report(conflict?3:0,'brief',{id,snapshot,summary,links,checkoutEol,truncated:true,
         handoff:handoff.status,blockers:blockers.slice(0,8).map(b=>b.hash),
         blockerCount:blockers.length,issueCount:issues.length,codes,debtCount:debts.length},
         codes.map(code=>reason(code,id,'См. status '+id)))
@@ -172,7 +175,9 @@ async function main() {
     return report(conflict?3:0,conflict?'conflict':'overview',data,issues)
   }
   const {issues,data} = verify(loc,selected.work,selected.task)
-  return issues.length ? report(1,'blocked',data,issues) : report(0,'ready_for_review',data)
+  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,
+    outcomes:data.outcomes.map(({key,status,caseResult})=>({key,status,caseStatus:caseResult?.status}))} : data
+  return issues.length ? report(1,'blocked',result,issues) : report(0,'ready_for_review',result)
 }
 
 try {
