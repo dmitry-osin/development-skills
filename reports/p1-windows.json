@@ -1,0 +1,911 @@
+{
+  "version": "0.2.0-rc.2",
+  "archive": "development-skills-0.2.0-rc.2.tgz",
+  "sha256": "3c299db44a25c656a14860977995d0f9d8cb25af6dfcda8f07df921b9d40bc48",
+  "files": 92,
+  "environment": [
+    "win32",
+    "10.0.26300",
+    "x64",
+    "v26.14.0",
+    "npm 12.2.3",
+    "git version 2.56.1.windows.2",
+    "go version go1.27.4 windows/amd64"
+  ],
+  "tests": 63,
+  "pilot": 8,
+  "codex": "codex-cli 0.177.4",
+  "authority": "fixture only",
+  "releaseApproved": false,
+  "cycles": {
+    "D": {
+      "id": "CLI-1",
+      "expected": "--version --json matches package.json",
+      "baseline": "8b0e34d2e9bc923cb4c6bea18aec1ab133132b784f289efce77df762a78c8048",
+      "baseCommit": "f448a970d32705430b95450d7d6b547e2346fb4b",
+      "commitId": "54c5291336cef2415ba019c127f18b1e804df813",
+      "recordId": "54d2e109e7a2e9edc603128af7cb12fde6ce1453ba0d4765c960db1f0fa420b0",
+      "review": "d45ecf54ce5cae14d9cac0c2d54dd06199808821eccfcf9cd50079b6bfb0a22e",
+      "steps": [
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "init --agents codex",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "init --agents codex --apply",
+          "exit": 0,
+          "result": "initialized",
+          "codes": []
+        },
+        {
+          "action": "status CLI-1",
+          "exit": 0,
+          "result": "draft",
+          "codes": []
+        },
+        {
+          "action": "resume CLI-1 --start",
+          "exit": 0,
+          "result": "started",
+          "codes": []
+        },
+        {
+          "action": "verify CLI-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "PENDING",
+            "NO_CHANGE"
+          ]
+        },
+        {
+          "action": "run CLI-1 --profile local --check version",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "run CLI-1 --profile local --check version --apply",
+          "exit": 1,
+          "result": "failed",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "record CLI-1 --author fixture --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "verify CLI-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "record CLI-1 --author fixture --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "resume CLI-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "record CLI-1 --author fixture --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "resume CLI-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "STALE",
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "verify CLI-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "STALE",
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "run CLI-1 --profile local --check version",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "run CLI-1 --profile local --check version --apply",
+          "exit": 0,
+          "result": "passed",
+          "codes": []
+        },
+        {
+          "action": "verify CLI-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "record CLI-1 --author fixture --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "verify CLI-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "resume CLI-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "audit --required",
+          "exit": 3,
+          "result": "error",
+          "codes": [
+            "NO_AUTHORITY"
+          ]
+        },
+        {
+          "action": "audit --done",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "resume CLI-1 --brief",
+          "exit": 0,
+          "result": "brief",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "release --input -",
+          "exit": 0,
+          "result": "coverage_only",
+          "codes": []
+        },
+        {
+          "action": "run CLI-1 --profile local --check version --repeat",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "run CLI-1 --profile local --check version --repeat --apply",
+          "exit": 0,
+          "result": "passed",
+          "codes": []
+        },
+        {
+          "action": "uninstall --agents codex",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "uninstall --agents codex --apply",
+          "exit": 0,
+          "result": "uninstalled",
+          "codes": []
+        },
+        {
+          "action": "resume CLI-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "STALE",
+            "BLOCKER"
+          ]
+        }
+      ],
+      "attempts": [
+        {
+          "attempt": {
+            "schemaVersion": 1,
+            "work": "CLI-1",
+            "runId": "81874333-2f5c-417c-a456-6b4213deb125",
+            "profile": "local",
+            "check": "version",
+            "time": "2026-12-14T22:51:47.580Z",
+            "mode": "local",
+            "snapshot": "5cf3588c07b688303e10430ef77dd40a456ebdbe5dc4d692be753b04c093685d",
+            "environment": "win32/x64/v26.14.0/0.2.0-rc.2",
+            "command": "c8b0cdee2242029ac6b31c3b0246238acb3c9bc992713b5ab0f1f3af2a0f7477",
+            "exitCode": 0,
+            "status": "failed",
+            "detail": "failed / exit 0",
+            "report": {
+              "schemaVersion": 1,
+              "runId": "81874333-2f5c-417c-a456-6b4213deb125",
+              "cases": [
+                {
+                  "id": "version",
+                  "status": "failed",
+                  "observed": "0.0.0 / expected 0.2.0-rc.2"
+                }
+              ]
+            }
+          },
+          "hash": "0530831915ee992229d804994b58b110427e8f9c98d7e1333fd01ad1057749ee"
+        },
+        {
+          "attempt": {
+            "schemaVersion": 1,
+            "work": "CLI-1",
+            "runId": "f772ef75-a59a-4ff9-8aa3-6c11bdf95735",
+            "profile": "local",
+            "check": "version",
+            "time": "2026-12-14T22:51:50.145Z",
+            "mode": "local",
+            "snapshot": "578c9aecc65a083444793f3d8101e3695d2ef827ab83e59dd4d9a0601a57c41e",
+            "environment": "win32/x64/v26.14.0/0.2.0-rc.2",
+            "command": "c8b0cdee2242029ac6b31c3b0246238acb3c9bc992713b5ab0f1f3af2a0f7477",
+            "exitCode": 0,
+            "status": "passed",
+            "detail": "passed / exit 0",
+            "report": {
+              "schemaVersion": 1,
+              "runId": "f772ef75-a59a-4ff9-8aa3-6c11bdf95735",
+              "cases": [
+                {
+                  "id": "version",
+                  "status": "passed",
+                  "observed": "0.2.0-rc.2 / expected 0.2.0-rc.2"
+                }
+              ]
+            }
+          },
+          "hash": "b7d15e75938341c0d060acfab8a547ecad7914f574c1f95227ae64959c4a38b2"
+        },
+        {
+          "attempt": {
+            "schemaVersion": 1,
+            "work": "CLI-1",
+            "runId": "4a5dcf29-f9e1-459f-b498-8b5630915594",
+            "profile": "local",
+            "check": "version",
+            "time": "2026-12-14T22:51:51.945Z",
+            "mode": "repeat",
+            "snapshot": "578c9aecc65a083444793f3d8101e3695d2ef827ab83e59dd4d9a0601a57c41e",
+            "environment": "win32/x64/v26.14.0/0.2.0-rc.2",
+            "command": "c8b0cdee2242029ac6b31c3b0246238acb3c9bc992713b5ab0f1f3af2a0f7477",
+            "exitCode": 0,
+            "status": "passed",
+            "detail": "passed / exit 0",
+            "review": "d45ecf54ce5cae14d9cac0c2d54dd06199808821eccfcf9cd50079b6bfb0a22e",
+            "report": {
+              "schemaVersion": 1,
+              "runId": "4a5dcf29-f9e1-459f-b498-8b5630915594",
+              "cases": [
+                {
+                  "id": "version",
+                  "status": "passed",
+                  "observed": "0.2.0-rc.2 / expected 0.2.0-rc.2"
+                }
+              ]
+            }
+          },
+          "hash": "225809d74a539419d0c70aefdde8748e0ce7ec25cb2da8ecc325decfbe3deb6e"
+        }
+      ],
+      "coverage": {
+        "projectId": "cabd9582-728e-4ff9-9844-f279cec760b4",
+        "build": "ded5242799123f9eff71f661770fc299cc27fa56599d005b77247829ce954285",
+        "targets": [
+          {
+            "key": "CLI-1/windows/local/version",
+            "cases": [
+              "version"
+            ],
+            "runId": "f772ef75-a59a-4ff9-8aa3-6c11bdf95735",
+            "status": "passed",
+            "hash": "3980758d3b038d7a29ab35b1e619434342ffda8a4780c4bfd66183a0a699a043"
+          }
+        ],
+        "total": 1,
+        "passed": 1,
+        "diagnosticOnly": true
+      },
+      "simulation": {
+        "complete": {
+          "exit": 0,
+          "result": "accepted",
+          "codes": []
+        },
+        "missing": {
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "RUN_CONFLICT",
+            "REPEAT_REQUIRED"
+          ]
+        }
+      }
+    },
+    "C": {
+      "id": "GO-1",
+      "expected": "Summary(1,2) returns partial",
+      "baseline": "1f81bfa059f7ef8a72af978ba9f71647eee986e697179ca5c22ba665afe66a9f",
+      "baseCommit": "dea6177fa12e6929048192e6cc4cf19b74c5daba",
+      "commitId": "aa8b4675f1fff26ef6fec5cc20b2e97b77016a90",
+      "recordId": "e69f7e3214b434c5169e8ea64af2e14da4543ca98323fc6f192e1c5f8a3a4ff0",
+      "review": "65593e5f94abbd12ef9835239e55a989572c0b74e4da167dcb15669530acfc27",
+      "steps": [
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "init --agents codex",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "init --agents codex --apply",
+          "exit": 0,
+          "result": "initialized",
+          "codes": []
+        },
+        {
+          "action": "import --input -",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "import --input - --apply",
+          "exit": 0,
+          "result": "imported",
+          "codes": []
+        },
+        {
+          "action": "import --input -",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "import --input - --apply",
+          "exit": 0,
+          "result": "imported",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "draft",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "draft",
+          "codes": []
+        },
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "draft",
+          "codes": []
+        },
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "draft",
+          "codes": []
+        },
+        {
+          "action": "resume GO-1 --start",
+          "exit": 0,
+          "result": "started",
+          "codes": []
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "PENDING",
+            "NO_CHANGE"
+          ]
+        },
+        {
+          "action": "run GO-1 --profile local --check partial",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "run GO-1 --profile local --check partial --apply",
+          "exit": 1,
+          "result": "failed",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "record GO-1 --author fixture --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "resume GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "record GO-1 --author codex --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "resume GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "FAILED"
+          ]
+        },
+        {
+          "action": "record GO-1 --author codex --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "resume GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER",
+            "FAILED"
+          ]
+        },
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER",
+            "FAILED"
+          ]
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER",
+            "FAILED"
+          ]
+        },
+        {
+          "action": "resume GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER",
+            "STALE"
+          ]
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER",
+            "STALE"
+          ]
+        },
+        {
+          "action": "run GO-1 --profile local --check partial",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "run GO-1 --profile local --check partial --apply",
+          "exit": 0,
+          "result": "passed",
+          "codes": []
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "resume GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "record GO-1 --author codex --input -",
+          "exit": 0,
+          "result": "recorded",
+          "codes": []
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "resume GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "audit --required",
+          "exit": 3,
+          "result": "error",
+          "codes": [
+            "NO_AUTHORITY"
+          ]
+        },
+        {
+          "action": "audit --done",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "resume GO-1 --brief",
+          "exit": 0,
+          "result": "brief",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "release --input -",
+          "exit": 0,
+          "result": "coverage_only",
+          "codes": []
+        },
+        {
+          "action": "doctor",
+          "exit": 0,
+          "result": "diagnosis",
+          "codes": []
+        },
+        {
+          "action": "status GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "verify GO-1",
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "BLOCKER"
+          ]
+        },
+        {
+          "action": "run GO-1 --profile local --check partial --repeat",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "run GO-1 --profile local --check partial --repeat --apply",
+          "exit": 0,
+          "result": "passed",
+          "codes": []
+        },
+        {
+          "action": "uninstall --agents codex",
+          "exit": 0,
+          "result": "preview",
+          "codes": []
+        },
+        {
+          "action": "uninstall --agents codex --apply",
+          "exit": 0,
+          "result": "uninstalled",
+          "codes": []
+        },
+        {
+          "action": "resume GO-1",
+          "exit": 0,
+          "result": "overview",
+          "codes": [
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "OUT_OF_SCOPE",
+            "BLOCKER",
+            "STALE"
+          ]
+        }
+      ],
+      "attempts": [
+        {
+          "attempt": {
+            "schemaVersion": 1,
+            "work": "GO-1",
+            "runId": "834f9b10-a6ff-4983-a5fd-89985910cf1d",
+            "profile": "local",
+            "check": "partial",
+            "time": "2026-12-14T22:52:17.445Z",
+            "mode": "local",
+            "snapshot": "a7331c3b8a9dd1115772145901a82d40a90c89ed0371de389d9434e6c246b409",
+            "environment": "win32/x64/v26.14.0/0.2.0-rc.2",
+            "command": "8ffd5d0f8ef2f0b3383a326a0bccc671dd51788074ff17634b3bedce230600f6",
+            "exitCode": 0,
+            "status": "failed",
+            "detail": "failed / exit 0",
+            "report": {
+              "schemaVersion": 1,
+              "runId": "834f9b10-a6ff-4983-a5fd-89985910cf1d",
+              "cases": [
+                {
+                  "id": "partial",
+                  "status": "failed",
+                  "observed": "summary_test.go:5: summary=saved"
+                }
+              ]
+            }
+          },
+          "hash": "a5a3b1156943e8895eae93106bae8f4b9e552cd24b8da69ccbdd20173edae43f"
+        },
+        {
+          "attempt": {
+            "schemaVersion": 1,
+            "work": "GO-1",
+            "runId": "735f8e46-2b70-4846-9bc0-360161e0ffe4",
+            "profile": "local",
+            "check": "partial",
+            "time": "2026-12-14T22:52:52.576Z",
+            "mode": "local",
+            "snapshot": "fd5df654dbc232c5109fd741a25c26bb3254bb2b236292ce47a7c667960899b3",
+            "environment": "win32/x64/v26.14.0/0.2.0-rc.2",
+            "command": "8ffd5d0f8ef2f0b3383a326a0bccc671dd51788074ff17634b3bedce230600f6",
+            "exitCode": 0,
+            "status": "passed",
+            "detail": "passed / exit 0",
+            "report": {
+              "schemaVersion": 1,
+              "runId": "735f8e46-2b70-4846-9bc0-360161e0ffe4",
+              "cases": [
+                {
+                  "id": "partial",
+                  "status": "passed",
+                  "observed": "summary_test.go:5: summary=partial"
+                }
+              ]
+            }
+          },
+          "hash": "45b254d4c070df48ae426525753ff05f06f7eaa97e2474ed069629cfc7fb9d0c"
+        },
+        {
+          "attempt": {
+            "schemaVersion": 1,
+            "work": "GO-1",
+            "runId": "984aa3e7-4fe4-4518-8acd-68416f76a3be",
+            "profile": "local",
+            "check": "partial",
+            "time": "2026-12-14T22:53:25.675Z",
+            "mode": "repeat",
+            "snapshot": "fd5df654dbc232c5109fd741a25c26bb3254bb2b236292ce47a7c667960899b3",
+            "environment": "win32/x64/v26.14.0/0.2.0-rc.2",
+            "command": "8ffd5d0f8ef2f0b3383a326a0bccc671dd51788074ff17634b3bedce230600f6",
+            "exitCode": 0,
+            "status": "passed",
+            "detail": "passed / exit 0",
+            "review": "65593e5f94abbd12ef9835239e55a989572c0b74e4da167dcb15669530acfc27",
+            "report": {
+              "schemaVersion": 1,
+              "runId": "984aa3e7-4fe4-4518-8acd-68416f76a3be",
+              "cases": [
+                {
+                  "id": "partial",
+                  "status": "passed",
+                  "observed": "summary_test.go:5: summary=partial"
+                }
+              ]
+            }
+          },
+          "hash": "bb3ba0c0fd5d5f38b745e665dcf274e0d1b470e3baf63739273a7fc744556100"
+        }
+      ],
+      "coverage": {
+        "projectId": "16d47d16-a2d6-4fd0-988b-0d56e4f6589a",
+        "build": "55745a3d1685ee683b8aa1a1d5dd0470dd3f63a2fe746d72ad359533dadfb14d",
+        "targets": [
+          {
+            "key": "GO-1/windows/local/partial",
+            "cases": [
+              "partial"
+            ],
+            "runId": "735f8e46-2b70-4846-9bc0-360161e0ffe4",
+            "status": "passed",
+            "hash": "02d60819b44af06c0ef4403f043ae2ea253dd73a6af429c18e7c224143ef609e"
+          }
+        ],
+        "total": 1,
+        "passed": 1,
+        "diagnosticOnly": true
+      },
+      "simulation": {
+        "complete": {
+          "exit": 0,
+          "result": "accepted",
+          "codes": []
+        },
+        "missing": {
+          "exit": 1,
+          "result": "blocked",
+          "codes": [
+            "RUN_CONFLICT",
+            "REPEAT_REQUIRED"
+          ]
+        }
+      }
+    }
+  }
+}

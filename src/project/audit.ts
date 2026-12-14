@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assess } from '../core/attempt.js'
 import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData } from '../core/model.js'
-import { inspect, readHistory, relatedScopes, verify, workIds, plainPath, readJson, type Location } from './files.js'
+import { inspect, readHistory, relatedScopes, manifest, workIds, plainPath, readJson, type Location } from './files.js'
 
 // This is a deployment prerequisite, not a way to infer an OS identity.
 // Neither the working copy nor process arguments select the owner's policy.
@@ -160,11 +160,25 @@ export function audit(loc: Location, owner: string) {
 export function diagnose(loc: Location) {
   const issues = []
   const claims = []
-  for (const id of workIds(loc)) {
-    const {data} = inspect(loc,id)
+  // A single diagnostic invocation shares one tree and one set of parsed bases.
+  // Never reuse them in the two independent reads of the required audit.
+  const ids = workIds(loc)
+  const files = ids.length ? manifest(loc) : []
+  const all = new Map(ids.map(id=>[id,inspect(loc,id,undefined,false,files)]))
+  const bases = new Map([...all].map(([id,row])=>[id,row.base]))
+  function focused(id:string,task:string) {
+    const row = all.get(id)!
+    if (row.data.scope.length===1 && row.data.scope[0]===task) return row
+    return inspect(loc,id,task,false,files)
+  }
+  for (const [id,{data}] of all) {
     for (const task of new Set(data.claims.map(c => c.task))) {
-      const check = verify(loc,id,task)
+      const check = focused(id,task)
       issues.push(...check.issues)
+      for (const link of relatedScopes(loc,id,check.data,bases))
+        for (const other of link.tasks)
+          for (const issue of focused(link.id,other).issues)
+            issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
       claims.push({work:id,task,summary:check.data.summary})
     }
   }

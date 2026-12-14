@@ -1,6 +1,6 @@
 {
   "name": "development-skills",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0-rc.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -25,6 +25,8 @@
     "pilot/check.mjs",
     "pilot/src/*.mjs",
     "pilot/test/*.mjs",
+    "tools/board.mjs",
+    "tools/bench.mjs",
     "tools/p0.mjs",
     "tools/p0/*.mjs"
   ],
@@ -32,6 +34,8 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test tests/*.test.mjs",
     "prepack": "npm run build",
+    "check:board": "npm run build && node tools/board.mjs",
+    "bench": "npm run build && node tools/bench.mjs",
     "check:p0": "node tools/p0.mjs"
   },
   "devDependencies": {

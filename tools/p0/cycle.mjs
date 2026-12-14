@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join, dirname } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { simulate } from './verdict.mjs'
@@ -31,7 +32,7 @@ export function cycle({label,kit,source,out,go,live}) {
   const cli = join(kit,'dist/cli/main.js')
   const steps = []
   function call(args,exit=0,input) {
-    const cmd = spawnSync(process.execPath,[cli,'--root',root,...args,'--json'],
+    const cmd = spawnSync(process.execPath,[cli,...(args[0]==='release'?[]:['--root',root]),...args,'--json'],
       {cwd:root,env:gitEnv,encoding:'utf8',input:JSON.stringify(input)})
     assert.equal(cmd.status,exit,[args,cmd.stderr,cmd.stdout.slice(0,600)].join('\n'))
     const row = JSON.parse(cmd.stdout)
@@ -40,11 +41,11 @@ export function cycle({label,kit,source,out,go,live}) {
       exit:cmd.status,result:row.result,codes})
     return row
   }
-  function apply(args,exit) {
-    const preview = call(args)
+  function apply(args,exit,input) {
+    const preview = call(args,0,input)
     assert.equal(preview.result,'preview')
     assert.ok(preview.data.planId)
-    return call([...args,'--apply',preview.data.planId],exit).data
+    return call([...args,'--apply',preview.data.planId],exit,input).data
   }
   const record = (entry,author='fixture')=>call(['record',id,'--author',author,'--input','-'],0,entry).data
   const resume = ()=>call(['resume',id])
@@ -72,7 +73,7 @@ func TestPartial(t *testing.T) {
   } else cpSync(kit,root,{recursive:true})
   const protectedFiles = {'AGENTS.md':'Keep existing tests.\r\n','CLAUDE.md':'Project notes.\n',
     '.agents/skills/user/SKILL.md':'---\nname: user\ndescription: Local notes\n---\nKeep.\n',
-    'requirements.md':'# Project\n\n## '+id+'\n'+expected+'\n'}
+    'requirements.md':'# Project\n\n## '+id+'\n'+(other?'- **FR-001**: ':'')+expected+'\n'}
   for (const [name,text] of Object.entries(protectedFiles)) put(path(name),text)
   put(path('.gitattributes'),'* -text\n')
   copyFileSync(join(kit,'tools/p0/check.mjs'),path('check.mjs'))
@@ -108,8 +109,19 @@ func Summary(saved, total int) string {
   const guards = ['check.mjs',...(other?['summary_test.go','go.mod']:['package.json'])]
   put(project,{...JSON.parse(read(project)),profiles:[{id:'local',cwd:'.',inputs:[file,...guards],guards,
     checks:[{id:check,program:'node',args,timeoutSeconds:120}]}]})
+  let origin = {path:'requirements.md',section:id}
+  if (other) {
+    const selection = {schemaVersion:1,format:'speckit',source:'requirements.md',paths:[file],
+      select:[{key:'FR-001',id,procedure:'Compare Summary(1,2) with partial'}]}
+    const args = ['import','--input','-']
+    apply(args,0,selection)
+    assert.deepEqual(apply(args,0,selection).changes,[])
+    const imported = call(['status',id]).data
+    assert.equal(imported.criteria[0].expected,expected)
+    origin = imported.source
+  }
   put(state('work/'+id+'.json'),{schemaVersion:1,id,goal:expected,
-    paths:other?[file]:[file,'dist/cli/main.js'],source:{path:'requirements.md',section:id},
+    paths:other?[file]:[file,'dist/cli/main.js'],source:origin,
     tasks:[{id:task}],criteria:[{id:'AC-1',expected,checks:[{type:'cases',task,profile:'local',check,case:check}]}]})
   const draft = call(['status',id])
   assert.equal(draft.result,'draft')
@@ -176,7 +188,18 @@ func Summary(saved, total int) string {
   assert.equal(local.reasons[0].code,'NO_AUTHORITY')
   const diagnostic = call(['audit','--done'],1)
   assert.ok(diagnostic.reasons.some(r=>r.code==='BLOCKER'))
-  if (live) session('audit',{resume:restored,local,diagnostic})
+  const brief = call(['resume',id,'--brief'])
+  assert.ok(brief.data.blockers.length)
+  assert.ok(Buffer.byteLength(JSON.stringify(brief))<=16384)
+  const {attempt} = passed
+  const bundle = {schemaVersion:1,projectId,build:createHash('sha256').update(read(path(file))).digest('hex')}
+  const target = {work:id,os:process.platform==='win32'?'windows':process.platform,profile:'local',check}
+  const receipt = {...bundle,...target,exitCode:attempt.exitCode,report:attempt.report}
+  const release = call(['release','--input','-'],0,{schemaVersion:1,
+    manifest:{...bundle,targets:[{...target,cases:[check]}]},reports:[receipt,receipt]})
+  assert.equal(release.result,'coverage_only')
+  assert.equal(release.data.passed,1)
+  if (live) session('audit',{resume:restored,brief,release,local,diagnostic})
   const repeat = apply([...run,'--repeat'],0)
   const simulation = simulate({root,kit,owner:join(out,label+'-fixture'),data:reviewed,id,repeat})
   apply(['uninstall','--agents','codex'])
@@ -185,5 +208,5 @@ func Summary(saved, total int) string {
   for (const [name,text] of Object.entries(protectedFiles)) assert.equal(read(path(name)),text)
   if (other) assert.ok(!existsSync(path('package.json')))
   return {id,expected,baseline,baseCommit,commitId,recordId,review:reviewed.review,steps,
-    attempts:[failed,passed,repeat],simulation}
+    attempts:[failed,passed,repeat],coverage:release.data,simulation}
 }

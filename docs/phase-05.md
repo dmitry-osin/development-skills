@@ -2,7 +2,7 @@
 
 [План](plan.md#5-выпуск-p0) · [Матрица](acceptance.md#стенды) · [Контракт приёмки](contracts.md#4-приёмка)
 
-**0.2.0-rc.1, решение о выпуске открыто.** Комплект для локальной проверки на Windows 11 x64. Требования AGENT-01 и AGENT-02 остаются открытыми для Claude Code. Независимый стенд F нужен для подтверждения приёмки. Linux x64 и macOS arm64 не заявлены.
+**Первый прогон на 0.2.0-rc.1, решение о выпуске открыто.** См. также [изменения для 0.2.0-rc.2](phase-06.md). Комплект для локальной проверки на Windows 11 x64. Требования AGENT-01 и AGENT-02 остаются открытыми для Claude Code. Независимый стенд F нужен для подтверждения приёмки. Linux x64 и macOS arm64 не заявлены.
 
 ## Проверить с чистого начала
 
@@ -18,7 +18,7 @@ npm.cmd run check:p0 -- --codex
 Для работы с подготовленным архивом нужен только Node.js 22.18–26. Пример PowerShell 7 из каталога прогона. До установки сопоставьте SHA-256 с переданным отдельно отчётом. Выберите собственный проект в `$root`. Установка находится вне него.
 
 ```powershell
-$archive = (Resolve-Path ./development-skills-0.2.0-rc.1.tgz).Path
+$archive = (Resolve-Path (Join-Path . (Get-Content -Raw report.json | ConvertFrom-Json).archive)).Path
 Get-FileHash -Algorithm SHA256 $archive
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $dir | Out-Null

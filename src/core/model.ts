@@ -149,7 +149,10 @@ export function parseWork(value: unknown) {
     return {id: identifier(t.id), ...('dependsOn' in t ?
       {dependsOn: unique(list(t.dependsOn,'dependsOn',true).map(identifier))} : {})}
   }) : undefined
-  const source = 'source' in w ? object(w.source,['path'],'Источник',['section']) : undefined
+  const source = 'source' in w ? object(w.source,['path'],'Источник',['section','imported']) : undefined
+  const imported = source && 'imported' in source ? object(source.imported,['format','key'],'Связь импорта') : undefined
+  requireData(!imported || (!('section' in source!) && (imported.format==='speckit' || imported.format==='openspec')),
+    'Некорректная связь импорта')
   const used = new Set<string>()
   const types = new Map<string,string>()
   const criteria = list(w.criteria,'criteria').map(item => {
@@ -174,6 +177,7 @@ export function parseWork(value: unknown) {
   }
   return {schemaVersion:1, id:identifier(w.id), goal:nonempty(w.goal,'goal'), paths,
     ...(source ? {source:{path:relativePath(source.path),
+      ...(imported ? {imported:{format:nonempty(imported.format,'format'),key:nonempty(imported.key,'key')}} : {}),
       ...('section' in source ? {section:nonempty(source.section,'section')} : {})}} : {}),
     ...(tasks ? {tasks} : {}),
     ...('card' in w ? {card:nonempty(w.card,'card')} : {}),
@@ -194,14 +198,16 @@ export function parseProfiles(input: unknown) {
   const profiles = list(input,'profiles').map(value => {
     const p = object(value,['id','cwd','inputs'],'Профиль',['checks','os','arch','guards'])
     const checks = ('checks' in p ? list(p.checks,'checks') : []).map(value => {
-      const c = object(value,['id','program','args','timeoutSeconds'],'Команда')
+      const c = object(value,['id','program','args','timeoutSeconds'],'Команда',['format'])
+      requireData(!('format' in c) || c.format==='tap13','Неизвестный формат отчёта')
       const args = list(c.args,'args',true).map(a => {
         requireData(typeof a === 'string' && !a.includes('\0'),'Недопустимый аргумент')
         return a
       })
       requireData(typeof c.timeoutSeconds === 'number' && Number.isSafeInteger(c.timeoutSeconds) &&
         c.timeoutSeconds > 0 && c.timeoutSeconds <= 86400, 'Недопустимый timeoutSeconds')
-      return {id:identifier(c.id),program:nonempty(c.program,'program'),args,timeoutSeconds:c.timeoutSeconds}
+      return {id:identifier(c.id),program:nonempty(c.program,'program'),args,timeoutSeconds:c.timeoutSeconds,
+          ...(c.format==='tap13' ? {format:'tap13' as const} : {})}
     })
     unique(checks.map(c => c.id))
     return {id:identifier(p.id), cwd:p.cwd === '.' ? '.' : relativePath(p.cwd),
@@ -227,6 +233,7 @@ export function validateLinks(work: Work, profiles: Profile[]) {
       continue
     }
     requireData(cmd,'Нет команды ' + ch.check)
+    requireData(!cmd.format || ch.type==='cases','TAP требует именованных случаев')
     for (const arg of ['{runId}','{report}'])
       requireData(cmd.args.filter(a => a === arg).length === (ch.type === 'cases' ? 1 : 0),
         'Неверный аргумент ' + arg)

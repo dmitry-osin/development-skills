@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import { board } from '../project/board.js'
+import { importSpec } from '../project/import.js'
+import { combine } from '../core/release.js'
 import { version } from '../core/check.js'
 import { parseArgs } from 'node:util'
 import { digest, Failure, identifier, nonempty, reason, requireData, type Reason } from '../core/model.js'
@@ -17,13 +20,16 @@ const help = [
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
   '  status [ID]             Задания, история и состояние проверок',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
-  '  resume ID               Сравнить с исходной версией',
+  '  resume ID [--brief]     Сравнить с исходной версией',
   '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
   '                         Просмотр или выполнение одной программы',
   '  verify ID [--task T]    Только готовность к ревью',
   '  audit --done            Диагностика локальных заявлений',
   '  audit --required        Только в независимой установке владельца',
+  '  board ID --cli FILE --input FILE [--apply PLAN_ID]   Связать с Backlog.md',
+  '  import --input FILE [--apply PLAN_ID]  Черновики Spec Kit или OpenSpec',
+  '  release --input FILE    Сводка стендов одной сборки без приёмки',
   'Коды: 0 успех операции, 1 условия не выполнены, 2 ввод, 3 окружение, 4 ошибка.',
 ].join('\n')
 
@@ -46,7 +52,7 @@ function report(exit: number, result: string, data: unknown, reasons: Reason[] =
 
 async function main() {
   const {values, positionals, tokens} = parseArgs({args, allowPositionals: true, tokens:true, options: {
-    version:{type:'boolean'}, author:{type:'string'}, agents:{type:'string'}, root: {type: 'string'}, state: {type: 'string'}, json: {type: 'boolean'},
+    cli:{type:'string'}, brief:{type:'boolean'}, version:{type:'boolean'}, author:{type:'string'}, agents:{type:'string'}, root: {type: 'string'}, state: {type: 'string'}, json: {type: 'boolean'},
     help: {type: 'boolean', short: 'h'}, required: {type: 'boolean'},
     done:{type:'boolean'},task:{type:'string'},check:{type:'string'},profile:{type:'string'},
     repeat:{type:'boolean'},analysis:{type:'string'},
@@ -67,7 +73,8 @@ async function main() {
   }
   const [action,id] = positionals
   const options = new Map([
-    ['doctor',[]], ['init',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start']], ['record',['input','author']], ['status',[]],
+    ['doctor',[]], ['init',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief']], ['record',['input','author']], ['status',[]],
+    ['board',['cli','input','apply']],['import',['input','apply']],['release',['input']],
     ['verify',['task']], ['audit',['required','done']],
     ['run',['profile','check','task','repeat','analysis','apply']]
   ])
@@ -76,8 +83,17 @@ async function main() {
   command = action
   requireData(Object.keys(values).every(key => ['root','state','json',...allowed].includes(key)),
     'Параметр неприменим к этой команде')
-  const single = (action==='status' && id===undefined) || ['doctor','init','uninstall','audit'].includes(action)
+  const single = (action==='status' && id===undefined) || ['doctor','init','uninstall','audit','import','release'].includes(action)
   requireData(positionals.length === (single ? 1 : 2), 'Проверьте число аргументов')
+  function input() {
+    const file = nonempty(values.input,'--input')
+    return readJson(file==='-'?0:file)
+  }
+  if (action==='release') {
+    requireData(!values.root && !values.state,'Сводка использует только входной манифест и отчёты')
+    const {issues,data} = combine(input())
+    return report(issues.length?1:0,issues.length?'blocked':'coverage_only',data,issues)
+  }
   if (action === 'audit') {
     requireData(!!values.required !== !!values.done, 'Выберите --required или --done')
     if (values.done) {
@@ -93,6 +109,16 @@ async function main() {
     return report(result.exit, result.result, result.data, result.issues)
   }
   const {loc,via} = discover(values.root,values.state,action==='doctor')
+  if (action==='import') {
+    const plan = importSpec(loc,input(),values.apply)
+    if (plan.issues.length) return report(1,'conflict',plan,plan.issues.map(i=>reason(i.code,i.id,i.key)))
+    return report(0,values.apply===undefined?'preview':'imported',plan)
+  }
+  if (action==='board') {
+    scope = {work:identifier(id)}
+    const plan = board(loc,id,nonempty(values.cli,'--cli'),input(),values.apply)
+    return report(0,values.apply===undefined?'preview':'linked',plan)
+  }
   if (action==='doctor') return report(0,'diagnosis',doctor(loc,via))
   if (action === 'init' || action==='uninstall') {
     const plan = install(loc,action==='uninstall',values.agents,values.apply)
@@ -115,10 +141,10 @@ async function main() {
       attempt.status,{attempt,hash:digest(attempt)},ok ? [] :
         [reason(attempt.status.toUpperCase(),attempt.runId,attempt.detail)])
   }
+  requireData(!(values.start && values.brief),'Краткий контекст доступен после начала работы')
   if (values.start) return report(0, 'started', start(loc,id))
   if (action === 'record') {
-    const file = nonempty(values.input, '--input')
-    return report(0, 'recorded', record(loc,id,readJson(file === '-' ? 0 : file),values.author))
+    return report(0, 'recorded', record(loc,id,input(),values.author))
   }
   if (action==='status') {
     const pending = draft(loc,id)
@@ -129,6 +155,20 @@ async function main() {
   if (action==='resume' || action==='status') {
     const {issues,data} = overview(loc,selected.work,selected.task)
     const conflict = data.handoff.status==='conflict' || issues.some(i=>i.code==='RUN_CONFLICT')
+    if (values.brief) {
+      const {id,goal,snapshot,summary,blockers,handoff,lastCheck,debts} = data
+      const links = ['status '+id, 'verify '+id, 'resume '+id]
+      const short = {id,goal,snapshot,summary,links,blockers:blockers.map(b=>b.hash),
+        handoff:{status:handoff.status,next:handoff.next},lastCheck,debts}
+      const argsSize = (value:unknown)=>Buffer.byteLength(JSON.stringify(value,null,2))
+      if (argsSize([short,issues])<12000)
+        return report(conflict?3:0,'brief',short,issues)
+      const codes = [...new Set(issues.map(i=>i.code))]
+      return report(conflict?3:0,'brief',{id,snapshot,summary,links,truncated:true,
+        handoff:handoff.status,blockers:blockers.slice(0,8).map(b=>b.hash),
+        blockerCount:blockers.length,issueCount:issues.length,codes,debtCount:debts.length},
+        codes.map(code=>reason(code,id,'См. status '+id)))
+    }
     return report(conflict?3:0,conflict?'conflict':'overview',data,issues)
   }
   const {issues,data} = verify(loc,selected.work,selected.task)

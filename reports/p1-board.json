@@ -1,0 +1,39 @@
+{
+  "version": "1.57.4",
+  "results": [
+    {
+      "prefix": "TASK",
+      "afterStop": 1,
+      "afterRetry": 2,
+      "archived": "TASK-1",
+      "dependencies": [
+        "TASK-1"
+      ],
+      "commits": 0,
+      "withoutAdapter": {
+        "total": 2,
+        "passed": 0,
+        "counts": {
+          "pending": 2
+        }
+      }
+    },
+    {
+      "prefix": "ISSUE",
+      "afterStop": 1,
+      "afterRetry": 2,
+      "archived": "ISSUE-1",
+      "dependencies": [
+        "ISSUE-1"
+      ],
+      "commits": 0,
+      "withoutAdapter": {
+        "total": 2,
+        "passed": 0,
+        "counts": {
+          "pending": 2
+        }
+      }
+    }
+  ]
+}

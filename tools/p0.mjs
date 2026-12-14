@@ -24,7 +24,7 @@ const install = join(out,'kit')
 const files = exec('.', 'git','ls-files','-z','--cached','--others','--exclude-standard',
   'src/**/*.ts','tests/*.mjs','tests/fixtures/FIX-1/*.md','examples/*.md','examples/*.mjs','examples/*.example','examples/*.json','skills/*/SKILL.md',
   'README.md','docs/*.md','pilot/README.md','pilot/policy.mjs','pilot/check.mjs','pilot/src/*.mjs',
-  'pilot/test/*.mjs','tools/p0.mjs','tools/p0/*.mjs','package*.json','tsconfig.json').split('\0').filter(Boolean)
+  'pilot/test/*.mjs','tools/board.mjs','tools/bench.mjs','tools/p0.mjs','tools/p0/*.mjs','package*.json','tsconfig.json').split('\0').filter(Boolean)
 for (const path of files) {
   assert.ok(!/(^|\/)(node_modules|\.env[^/]*|\.git|\.devskills)(\/|$)/.test(path),path)
   mkdirSync(dirname(join(source,path)),{recursive:true})

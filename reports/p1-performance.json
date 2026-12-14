@@ -1,0 +1,119 @@
+{
+  "version": "0.2.0-rc.2",
+  "node": "v26.14.0",
+  "platform": "win32",
+  "release": "10.0.26300",
+  "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+  "logical": 32,
+  "ram": 66050490368,
+  "files": 1000,
+  "bytes": 10485760,
+  "requirements": 300,
+  "cards": 150,
+  "obligations": 600,
+  "records": 1200,
+  "commands": [
+    {
+      "args": [
+        "resume",
+        "REQ-0",
+        "--brief"
+      ],
+      "warmup": [
+        305,
+        304,
+        318
+      ],
+      "samples": [
+        315,
+        298,
+        295,
+        298,
+        302,
+        300,
+        296,
+        299,
+        296,
+        305,
+        316,
+        294,
+        313,
+        296,
+        301,
+        296,
+        295,
+        309,
+        473,
+        362,
+        351,
+        321,
+        305,
+        306,
+        301,
+        327,
+        295,
+        300,
+        304,
+        296
+      ],
+      "p95": 362,
+      "size": 1341,
+      "hash": "9631e4ce6b42ff9489d559b406df75b5740c2e9561d10ac0560e72793293feb8"
+    },
+    {
+      "args": [
+        "audit",
+        "--done"
+      ],
+      "warmup": [
+        597,
+        577,
+        591
+      ],
+      "samples": [
+        582,
+        612,
+        580,
+        571,
+        565,
+        576,
+        568,
+        570,
+        577,
+        572,
+        599,
+        604,
+        606,
+        593,
+        591,
+        590,
+        571,
+        567,
+        573,
+        560,
+        578,
+        589,
+        570,
+        577,
+        595,
+        622,
+        565,
+        572,
+        559,
+        635
+      ],
+      "p95": 622,
+      "size": 291767,
+      "hash": "5977865ef122f7f16a381744745da33272edb37c56fa704b9cdad8e2535ead78"
+    }
+  ],
+  "drive": "D: Samsung SSD 990 PRO 2TB NVMe",
+  "physicalCores": 16,
+  "units": "ms",
+  "baselineProbe": {
+    "version": "0.2.0-rc.1",
+    "resumeFullMs": 536,
+    "resumeBytes": 34228,
+    "auditTimeoutMs": 31008
+  }
+}

@@ -1,7 +1,7 @@
 import { assess, type Attempt } from './attempt.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.1'
+export const version = '0.2.0-rc.2'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -12,7 +12,7 @@ export function changes(before: Manifest, after: Manifest) {
     .map(path => ({ path, kind: !to.has(path) ? 'deleted' : !from.has(path) ? 'added' : 'modified' }))
 }
 
-export type Programs = Record<string,{program:string, binary:string | null, args:string[],
+export type Programs = Record<string,{program:string, binary:string | null, args:string[], format?:string,
   timeoutSeconds:number, cwd:string}>
 
 export function compatible(p: Profile) {

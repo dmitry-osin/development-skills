@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, linkSync, lstatSync, unlinkSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { continuation, handoffInput, heads, parseContext, type Transfer } from '../core/handoff.js'
+import { requirements } from '../core/spec.js'
 import { gitState } from './git.js'
 import { parseAttempt } from '../core/attempt.js'
 import { evaluate, type Programs } from '../core/check.js'
@@ -135,7 +136,8 @@ function programs(loc: Location, profiles: Profile[]) {
       plainPath(program)
       const binary = lstatSync(program,{throwIfNoEntry:false})?.isFile()
         ? createHash('sha256').update(readFileSync(program)).digest('hex') : null
-      result[p.id + '/' + c.id] = {program:c.program,binary,args:c.args,timeoutSeconds:c.timeoutSeconds,cwd:p.cwd}
+      result[p.id + '/' + c.id] = {program:c.program,binary,args:c.args,timeoutSeconds:c.timeoutSeconds,cwd:p.cwd,
+        ...(c.format ? {format:c.format} : {})}
     }
   }
   return result
@@ -143,6 +145,13 @@ function programs(loc: Location, profiles: Profile[]) {
 
 function sectionHash(loc: Location, work: Work) {
   const source = work.source
+  if (source?.imported) {
+    const {format,key} = source.imported
+    const text = new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(join(loc.root,source.path)))
+    const expected = requirements(text,format).get(key)
+    requireData(expected && work.criteria[0].expected===expected,'Изменилось требование '+key)
+    return digest([key,expected])
+  }
   if (!source?.section) return
   requireData(/\.(md|markdown)$/i.test(source.path),'Раздел ожидается в Markdown')
   const bytes = readFileSync(join(loc.root,source.path))
@@ -192,7 +201,7 @@ function validateMap(work:Work,files:Manifest) {
   }
 }
 
-function task(loc: Location, id: string) {
+export function task(loc: Location, id: string) {
   const work = parseWork(readJson(join(loc.state, 'work', identifier(id) + '.json')))
   requireData(work.id === id, 'ID задания отличается от имени файла')
   requireData(loc.external || work.paths.every(p => !/^\.devskills(\/|$)/i.test(p)),
@@ -274,12 +283,12 @@ export function sequence(index: number) {
   return String(index).padStart(6,'0') + '.json'
 }
 
-export function inspect(loc: Location, id: string, focus?: string, running = false) {
+export function inspect(loc: Location, id: string, focus?: string, running = false, snapshot?: Manifest) {
   const {projectId,profiles} = config(loc)
   const base = parseBaseline(readJson(basePath(loc, id)))
   requireData(base.projectId === projectId && base.work.id === id, 'Чужая исходная версия')
   const work = task(loc, id)
-  const files = manifest(loc)
+  const files = snapshot ?? manifest(loc)
   inputs(base.work,base.profiles ?? [],base.files)
   validateMap(base.work,base.files)
   inputs(work,profiles,files)
@@ -312,12 +321,12 @@ export function workIds(loc: Location) {
 
 // A shared task keeps the same dependencies in every requirement. Check the
 // approved definitions, even when the working file now omits the shared task.
-export function relatedScopes(loc: Location, id: string, data: ReturnType<typeof inspect>['data']) {
+export function relatedScopes(loc: Location, id: string, data: ReturnType<typeof inspect>['data'], bases?: Map<string,Baseline>) {
   const links: {id:string,tasks:string[]}[] = []
   if (!data.tasks) return links
-  for (const other of workIds(loc)) {
+  for (const other of bases?.keys() ?? workIds(loc)) {
     if (other === id) continue
-    const base = parseBaseline(readJson(basePath(loc,other)))
+    const base = bases?.get(other) ?? parseBaseline(readJson(basePath(loc,other)))
     const tasks = []
     for (const t of base.work.tasks ?? []) {
       if (!data.scope.includes(t.id)) continue
@@ -405,7 +414,7 @@ export function status(loc:Location) {
 
 // Publish complete records in one filesystem operation. The exclusive
 // fallback also preserves existing records on volumes without hard links.
-function publish(loc:Location,path:string,value:unknown) {
+export function publish(loc:Location,path:string,value:unknown) {
   plainPath(path)
   mkdirSync(dirname(path),{recursive:true})
   const tmp = join(loc.state,'.record-'+randomUUID()+'.tmp')

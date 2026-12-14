@@ -1,3 +1,5 @@
+import { parseTap } from '../core/tap.js'
+import { lstatSync, readFileSync } from 'node:fs'
 import { ensureWritableRun } from './discover.js'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -42,7 +44,11 @@ async function execute(root:string, cmd:Programs[string], ids:string[], runId:st
     })
     if (!ids.length || !['passed','failed'].includes(result.status)) return result
     try {
-      const report = parseReport(readJson(file),runId)
+      plainPath(file)
+      requireData(lstatSync(file).isFile(),'Ожидался файл отчёта')
+      const report = cmd.format==='tap13' ?
+        parseTap(new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(file)),runId) :
+        parseReport(readJson(file),runId)
       const status = result.status === 'failed' ? 'failed' : verdict(report,ids)
       return {...result,report,status,detail:status === 'error' ? 'Нет обязательного случая' :
         status + ' / ' + result.detail}
