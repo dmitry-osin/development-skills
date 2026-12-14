@@ -1,0 +1,15 @@
+{
+  "name": "local-acceptance-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "board": "backlog board",
+    "tasks": "backlog task list --plain",
+    "verify": "node check.mjs verify",
+    "audit:done": "node check.mjs audit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "backlog.md": "1.57.4"
+  }
+}
