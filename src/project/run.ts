@@ -92,7 +92,8 @@ async function executeCopy(loc:Location,files:Manifest,cmd:Programs[string],ids:
 export async function runCheck(loc: Location,id:string,options:Options) {
   const profile = identifier(options.profile)
   const check = identifier(options.check)
-  const {plan,data,issues,runFiles,files} = inspect(loc,id,options.task)
+  const {plan,data,issues,runFiles,files,journal} = inspect(loc,id,options.task)
+  journal.requireConsistent()
   if (issues.some(i=>i.code==='HANDOFF_CONFLICT'))
     throw new Failure(3,'HANDOFF_CONFLICT','Сначала сверьте продолжения')
   requireData(!issues.some(i => ['SCOPE_CHANGED','SOURCE_CHANGED','SKILL_MISMATCH'].includes(i.code)),'Изменены условия проверки')
@@ -122,7 +123,8 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   const current = () => inspect(loc,id,options.task,!options.repeat)
   const changed = () => {
     const {data:now,issues}=current()
-    return issues.some(i=>i.code==='SKILL_MISMATCH') || now.review!==data.review || (options.repeat && now.parallel?.foreign.length)
+    return issues.some(i=>i.code==='SKILL_MISMATCH' || i.code==='RECORD_CONFLICT') ||
+      now.review!==data.review || (options.repeat && now.parallel?.foreign.length)
   }
   try {
     if (changed() || digest(readHistory(dir,plan,!!options.repeat,true)) !== preview.history)

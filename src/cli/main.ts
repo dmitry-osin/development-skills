@@ -4,7 +4,7 @@ import { importSpec } from '../project/import.js'
 import { combine } from '../core/release.js'
 import { version } from '../core/check.js'
 import { parseArgs } from 'node:util'
-import { digest, Failure, identifier, nonempty, reason, requireData, type Reason } from '../core/model.js'
+import { digest, failureOf, identifier, isConflict, nonempty, reason, requireData, verdictExit, type Reason } from '../core/model.js'
 import { install } from '../project/install.js'
 import { gitState } from '../project/git.js'
 import { diagnosis, listing, detail, draftText } from './display.js'
@@ -22,12 +22,13 @@ const help = [
   '  init [--agents codex,claude] [--apply PLAN_ID]',
   '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
-  '  status [ID]             Сводка работ или детали одной работы. История с --json',
+  '  status [ID]             Сводка или детали. Неполный список — ненулевой код, ошибки в data.errors (--json)',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '  resume ID [--brief]     Сравнить с исходной версией',
   '  parallel ID ID... [--apply PLAN_ID]   Объединить начатые работы для раздельной проверки',
   '  parallel --clear [--apply PLAN_ID]   Вернуть проверку всего дерева',
   '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
+  '    Повтор defect/debt вернёт исходный recordId. Другие данные или автор для того же ID — конфликт (код 3).',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
   '                         Просмотр или выполнение одной программы',
   '  verify ID [--task T] [--brief]  Только готовность к ревью',
@@ -135,7 +136,7 @@ async function main() {
     if (values.done) {
       command = 'audit --done'
       const {issues,claims} = diagnose(discover(values.root,values.state).loc)
-      return report(issues.length ? 1 : 0,issues.length ? 'blocked' : 'diagnostic_only',{claims},issues)
+      return report(verdictExit(issues),issues.length ? 'blocked' : 'diagnostic_only',{claims},issues)
     }
     command = 'audit --required'
     const owner = installedAuthority()
@@ -170,9 +171,11 @@ async function main() {
   if (action==='status' && !id) {
     const git=gitState(loc)
     const data = status(loc,git)
-    const conflicts = data.works.flatMap(w=>(w.issues ?? []).filter(i=>
-      i.code==='HANDOFF_CONFLICT' || i.code==='RUN_CONFLICT'))
-    return report(conflicts.length?3:0,conflicts.length?'conflict':'list',data,conflicts,
+    const conflicts = data.works.flatMap(w=>(w.issues ?? []).filter(isConflict))
+    const errors=data.errors ?? []
+    const exit=errors.reduce((max,e)=>Math.max(max,e.exit),conflicts.length?3:0)
+    const reasons=errors.map(e=>reason(e.code,e.id,e.path+' — '+e.message))
+    return report(exit,data.incomplete?'incomplete':conflicts.length?'conflict':'list',data,[...conflicts,...reasons],
       ()=>listing(doctor(loc,via,true,git),data))
   }
   scope = {work:identifier(id),task:values.task}
@@ -197,7 +200,7 @@ async function main() {
   scope = selected
   if (action==='resume' || action==='status') {
     const {issues,data} = overview(loc,selected.work,selected.task)
-    const conflict = data.handoff.status==='conflict' || issues.some(i=>i.code==='RUN_CONFLICT')
+    const conflict = issues.some(isConflict)
     if (values.brief) {
       const {id,goal,snapshot,summary,blockers,handoff,lastCheck,debts} = data
       const links = ['status '+id, 'verify '+id, 'resume '+id]
@@ -221,16 +224,13 @@ async function main() {
   const {issues,data} = verify(loc,selected.work,selected.task)
   const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,skillChanges:data.skillChanges,parallel:data.parallel,
     outcomes:data.outcomes.map(({key,status,caseResult})=>({key,status,caseStatus:caseResult?.status}))} : data
-  return issues.length ? report(1,'blocked',result,issues) : report(0,'ready_for_review',result)
+  return report(verdictExit(issues),issues.length?'blocked':'ready_for_review',result,issues)
 }
 
 try {
   await main()
 } catch (error) {
-  const code = (error as NodeJS.ErrnoException).code ?? ''
-  const exit = error instanceof Failure ? error.exit :
-    code.startsWith('ERR_PARSE_ARGS') || ['ENOENT','ENOTDIR','EISDIR'].includes(code) ? 2 :
-    ['EACCES','EPERM','EROFS','EEXIST','EBUSY','ERR_ACCESS_DENIED'].includes(code) ? 3 : 4
+  const {code,exit,message}=failureOf(error)
   report(exit, exit === 1 ? 'blocked' : 'error', null,
-    [reason(code || 'INTERNAL',scope.work ?? '',error instanceof Error ? error.message : 'Ошибка')])
+    [reason(code,scope.work ?? '',message)])
 }

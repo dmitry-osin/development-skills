@@ -43,6 +43,6 @@ export function readJson(path: string | 0): unknown {
     rejectDuplicateKeys(text)
     return result
   } catch {
-    throw new Failure(2, 'INVALID_JSON', 'Некорректный JSON UTF-8: ' + (path || 'stdin'))
+    throw new Failure(2, 'INVALID_JSON', 'Некорректный JSON UTF-8: ' + (path || 'stdin'),path || undefined)
   }
 }

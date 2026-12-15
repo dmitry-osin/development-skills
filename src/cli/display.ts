@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import type { doctor } from '../project/discover.js'
 import type { draft, overview, status } from '../project/files.js'
-import type { Reason } from '../core/model.js'
+import { isConflict, type Reason } from '../core/model.js'
 
 type Diagnosis = ReturnType<typeof doctor>
 type Overview = ReturnType<typeof overview>
@@ -64,7 +64,7 @@ export function diagnosis(d:Diagnosis,brief:boolean) {
 }
 
 function state(summary:Summary,issues:Reason[]) {
-  if (issues.some(i=>i.code==='HANDOFF_CONFLICT' || i.code==='RUN_CONFLICT')) return 'Конфликт'
+  if (issues.some(isConflict)) return 'Конфликт'
   if (issues.length || !summary.total || summary.passed!==summary.total) return 'Заблокировано'
   return 'Готово к ревью'
 }
@@ -80,7 +80,12 @@ const context:Record<string,string>={current:'Актуален',git_changed:'И�
 
 export function listing(d:Diagnosis,data:List) {
   const lines=header(d)
-  if (!data.works.length) return [...lines,'','Работ пока нет.'].join('\n')
+  if (data.errors) {
+    lines.push('','Неполный список. Итоги только по доступным работам.')
+    for (const e of data.errors)
+      lines.push(line(e.id)+'  '+e.code+'  '+line(e.path)+'  '+line(e.message))
+  }
+  if (!data.works.length) return (data.incomplete ? lines : [...lines,'','Работ пока нет.']).join('\n')
   const rows=[['ID','Проверки','Состояние','Контекст']]
   const notes:string[]=[]
   const groups=new Set<string>()

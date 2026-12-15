@@ -1,9 +1,25 @@
 import { createHash } from 'node:crypto'
 
 export class Failure extends Error {
-  constructor(public exit: number, public code: string, message: string) {
+  constructor(public exit: number, public code: string, message: string, public path?:string) {
     super(message)
   }
+}
+
+export function failureOf(error:unknown) {
+  if (error instanceof Failure) return error
+  const {code='',path}=error as NodeJS.ErrnoException
+  const exit=code.startsWith('ERR_PARSE_ARGS') || ['ENOENT','ENOTDIR','EISDIR'].includes(code) ? 2 :
+    ['EACCES','EPERM','EROFS','EEXIST','EBUSY','ERR_ACCESS_DENIED'].includes(code) ? 3 : 4
+  return new Failure(exit,code || 'INTERNAL',error instanceof Error ? error.message : 'Ошибка',path)
+}
+
+export function isConflict(issue:Reason) {
+  return ['HANDOFF_CONFLICT','RUN_CONFLICT','RECORD_CONFLICT'].includes(issue.code)
+}
+
+export function verdictExit(issues:Reason[]) {
+  return issues.some(i=>i.code==='RECORD_CONFLICT') ? 3 : issues.length ? 1 : 0
 }
 
 export function requireData(ok: unknown, message: string): asserts ok {

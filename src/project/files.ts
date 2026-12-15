@@ -4,13 +4,14 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { continuation, handoffInput, heads, parseContext, type Transfer } from '../core/handoff.js'
 import { requirements } from '../core/spec.js'
 import { gitState } from './git.js'
+import { JournalIndex, slot } from './journal.js'
 import { parseAttempt } from '../core/attempt.js'
 import { evaluate, version, type Programs } from '../core/check.js'
 import { skillState } from './skills.js'
 import { plainPath, readJson } from './json.js'
 export { plainPath, readJson }
 import { groupFor, partition, protectedInput } from '../core/parallel.js'
-import { digest, excludedDirs, Failure, hashField, identifier, nonempty, object, parseBaseline, parseEntry,
+import { digest, excludedDirs, Failure, failureOf, hashField, identifier, nonempty, object, parseBaseline, parseEntry,
   parseWork, parseProfiles, validateLinks, reason, type Profile, type Work, unique, relativePath, requireData, type Baseline, type Manifest } from '../core/model.js'
 
 function inside(parent: string, child: string) {
@@ -180,8 +181,17 @@ function validateMap(work:Work,files:Manifest) {
   }
 }
 
+function atPath<T>(path:string,read:()=>T) {
+  try {return read()} catch (error) {
+    const failure=failureOf(error)
+    failure.path ??= path
+    throw failure
+  }
+}
+
 export function task(loc: Location, id: string) {
-  const work = parseWork(readJson(join(loc.state, 'work', identifier(id) + '.json')))
+  const path=join(loc.state,'work',identifier(id)+'.json')
+  const work = atPath(path,()=>parseWork(readJson(path)))
   requireData(work.id === id, 'ID задания отличается от имени файла')
   requireData(loc.external || work.paths.every(p => !/^\.devskills(\/|$)/i.test(p)),
     'Нельзя проверять служебные записи как результат задания')
@@ -215,6 +225,7 @@ function records(loc: Location, base: Baseline) {
   const dir = join(loc.state, 'records', base.work.id)
   plainPath(dir)
   const transfers:Transfer[] = []
+  const journal = new JournalIndex()
   const entries = []
   const history = []
   if (existsSync(dir)) for (const file of readdirSync(dir).sort()) {
@@ -237,12 +248,12 @@ function records(loc: Location, base: Baseline) {
     } else {
       requireData(!('context' in row),'Неожиданный контекст')
       const entry = parseEntry(row.entry,base.work)
-      entries.push(entry)
+      if (journal.include(entry,author,id)) entries.push(entry)
       history.push({id,time,author,snapshot,entry})
     }
   }
   history.sort((a,b)=>a.time.localeCompare(b.time) || a.id.localeCompare(b.id))
-  return {entries,history,transfers}
+  return {entries,history,transfers,journal}
 }
 
 export function readHistory(dir: string, work: Work, repeat = false, running = false) {
@@ -336,10 +347,12 @@ export function parallel(loc:Location,ids:string[],clear:boolean,apply?:string) 
 
 export function inspect(loc: Location, id: string, focus?: string, running = false, snapshot?: Manifest) {
   const {projectId,profiles,excludeDirs} = config(loc)
-  const base = parseBaseline(readJson(basePath(loc, id)))
+  const path=basePath(loc,id)
+  const base = atPath(path,()=>parseBaseline(readJson(path)))
   requireData(base.projectId === projectId && base.work.id === id, 'Чужая исходная версия')
   const work = task(loc, id)
-  requireData(digest(base.excludeDirs ?? [])===digest(excludeDirs),'Изменились исключения относительно исходной версии')
+  if (digest(base.excludeDirs ?? [])!==digest(excludeDirs))
+    throw new Failure(2,'INVALID_DATA','Изменились исключения project.json относительно исходной версии',path)
   const files = snapshot ?? manifest(loc,excludeDirs)
   inputs(loc,base.work,base.profiles ?? [],base.files,excludeDirs)
   validateMap(base.work,base.files)
@@ -351,27 +364,60 @@ export function inspect(loc: Location, id: string, focus?: string, running = fal
         new Map(files).get(work.source.path) === new Map(base.files).get(work.source.path)) throw e
     // Keep the diff and show SOURCE_CHANGED for a missing or ambiguous heading.
   }
-  const attempts = readHistory(join(loc.state,'runs',id),base.work,false,running)
-  const {entries,history,transfers} = records(loc,base)
+  const runs=join(loc.state,'runs',id)
+  const attempts = atPath(runs,()=>readHistory(runs,base.work,false,running))
+  const {entries,history,transfers,journal} = atPath(join(loc.state,'records',id),()=>records(loc,base))
   const part=activeGroup(loc,base,files)
   const {managed,issues}=installedSkills(loc,base,files)
   const result = evaluate(base,work,files,entries,profiles,programs(loc,profiles),attempts,focus,sourceHash,part,managed)
-  result.issues.push(...issues)
+  result.issues.push(...issues,...journal.conflicts)
   const tips = heads(transfers)
   if (tips.length>1) result.issues.push(reason('HANDOFF_CONFLICT',id,'Продолжения требуют сверки'))
-  return {...result,plan:base.work,base,files,runFiles:part?.files ?? files,history,transfers,tips}
+  return {...result,plan:base.work,base,files,runFiles:part?.files ?? files,history,transfers,tips,journal}
 }
 
-export function workIds(loc: Location) {
-  const ids = new Set<string>()
-  for (const sub of ['baselines','records','runs']) {
+type Unavailable = (id:string,path:string,error:unknown)=>void
+
+// A direct lookup only needs the selected name. Dependency checks and
+// audits still request the complete, strict inventory through workIds().
+function inventory(loc:Location,unavailable?:Unavailable,selected?:string) {
+  const found=new Map<string,{id:string,started:boolean,path:string}>()
+  const ambiguous=new Set<string>()
+  const dirs=['baselines','records','runs']
+  if (unavailable) dirs.push('work')
+  for (const sub of dirs) {
     const dir = join(loc.state,sub)
     plainPath(dir)
     if (!existsSync(dir)) continue
-    for (const name of readdirSync(dir))
-      ids.add(identifier(sub === 'baselines' ? name.replace(/\.json$/,'') : name))
+    for (const name of readdirSync(dir).sort()) {
+      const file=sub==='work' || sub==='baselines'
+      if (selected && name.toUpperCase()!==(selected+(file?'.json':'')).toUpperCase()) continue
+      const path=join(dir,name)
+      let id:string
+      try {
+        requireData(!file || name.endsWith('.json'),'Ожидался файл задания или базы JSON')
+        id=identifier(file ? name.slice(0,-5) : name)
+      } catch (error) {
+        if (!unavailable) throw error
+        unavailable(name,path,error)
+        continue
+      }
+      const key=id.toUpperCase()
+      const prior=found.get(key)
+      if (prior && prior.id!==id) {
+        const error=new Failure(3,'CASE_CONFLICT','Конфликт регистра с '+prior.path)
+        if (!unavailable) throw error
+        unavailable(id,path,error)
+        ambiguous.add(key)
+      } else if (!prior) found.set(key,{id,started:sub!=='work',path})
+    }
   }
-  return unique([...ids].sort())
+  for (const key of ambiguous) found.delete(key)
+  return [...found.values()].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+}
+
+export function workIds(loc: Location) {
+  return inventory(loc).map(row=>row.id)
 }
 
 // A shared task keeps the same dependencies in every requirement. Check the
@@ -397,8 +443,8 @@ export function relatedScopes(loc: Location, id: string, data: ReturnType<typeof
 
 export function resolveSelection(loc: Location, id: string, focus?: string) {
   if (focus !== undefined) return {work:id,task:identifier(focus)}
+  if (inventory(loc,undefined,id).some(row=>row.id===id)) return {work:id}
   const ids = workIds(loc)
-  if (ids.includes(id)) return {work:id}
   // For a task shared by several requirements, verify also checks the other links.
   for (const work of ids) {
     const plan = parseBaseline(readJson(basePath(loc,work))).work
@@ -448,7 +494,7 @@ export function overview(loc: Location,id:string,focus?:string,git=gitState(loc)
   const handoff = continuation(transfers,files,git,{...data,review:workReview})
   const tip = handoff.heads.length===1 && transfers.find(t=>t.id===handoff.heads[0])
   const eol = tip ? checkoutEol(loc,tip.context.files,files) : undefined
-  if (issues.some(i=>i.code==='RUN_CONFLICT' || i.code==='SKILL_MISMATCH') &&
+  if (issues.some(i=>i.code==='RUN_CONFLICT' || i.code==='RECORD_CONFLICT' || i.code==='SKILL_MISMATCH') &&
       (handoff.status==='current' || handoff.status==='git_changed'))
     handoff.status = 'changed'
   const lastRun = data.attempts.at(-1)
@@ -458,7 +504,7 @@ export function overview(loc: Location,id:string,focus?:string,git=gitState(loc)
 }
 
 export function draft(loc:Location,id:string) {
-  if (workIds(loc).includes(id) || !existsSync(join(loc.state,'work',identifier(id)+'.json'))) return
+  if (!existsSync(join(loc.state,'work',identifier(id)+'.json')) || inventory(loc,undefined,id).length) return
   const work = task(loc,id)
   const {profiles,excludeDirs} = config(loc)
   const files = manifest(loc,excludeDirs)
@@ -471,16 +517,16 @@ export function draft(loc:Location,id:string) {
 
 export function status(loc:Location,git=gitState(loc)) {
   const {projectId,profiles} = config(loc)
-  const started = workIds(loc)
   const dir = join(loc.state,'work')
-  plainPath(dir)
-  const drafts = existsSync(dir) ? readdirSync(dir).map(name=>{
-    requireData(name.endsWith('.json'),'Неизвестный файл задания ' + name)
-    return identifier(name.slice(0,-5))
-  }) : []
-  const ids = unique([...new Set([...started,...drafts])].sort())
-  const works = ids.map(id=>{
-    if (!started.includes(id)) {
+  const errors:{id:string,path:string,code:string,message:string,exit:number}[]=[]
+  function unavailable(id:string,path:string,error:unknown) {
+    const failure=failureOf(error)
+    if (failure.exit===4) throw error
+    const {code,message,exit}=failure
+    errors.push({id,path:failure.path ?? path,code,message,exit})
+  }
+  function summary(id:string,started:boolean) {
+    if (!started) {
       const work = task(loc,id)
       validateLinks(work,profiles)
       return {id,goal:work.goal,card:work.card,started:false}
@@ -488,8 +534,13 @@ export function status(loc:Location,git=gitState(loc)) {
     const {issues,data} = overview(loc,id,undefined,git)
     return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,claims:data.claims,
       handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
-  })
-  return {projectId,works}
+  }
+  const works = []
+  for (const {id,started} of inventory(loc,unavailable)) {
+    try {works.push(summary(id,started))}
+    catch (error) {unavailable(id,join(dir,id+'.json'),error)}
+  }
+  return {projectId,works,...(errors.length ? {incomplete:true,errors} : {})}
 }
 
 // Publish complete records in one filesystem operation. The exclusive
@@ -510,7 +561,8 @@ export function publish(loc:Location,path:string,value:unknown) {
 
 export function record(loc: Location, id: string, input: unknown, author='unknown') {
   nonempty(author,'author')
-  const {data,issues,plan,files,tips} = inspect(loc,id)
+  const {data,issues,plan,files,tips,journal,base} = inspect(loc,id)
+  journal.requireConsistent()
   const transfer = (input as {kind?:unknown} | null)?.kind==='handoff'
   const entry = transfer ? handoffInput(input,plan) : parseEntry(input,plan)
   if (issues.some(e => e.code === 'SCOPE_CHANGED' || e.code === 'SOURCE_CHANGED'))
@@ -530,6 +582,22 @@ export function record(loc: Location, id: string, input: unknown, author='unknow
     return {recordId}
   }
   if (tips.length>1) throw new Failure(3,'HANDOFF_CONFLICT','Сначала сверьте продолжения')
+  if (entry.kind==='defect' || entry.kind==='debt') {
+    const previous=journal.previous(entry,author)
+    if (previous) return {recordId:previous}
+    const recordId=slot(entry)
+    try {
+      publish(loc,join(loc.state,'records',id,recordId+'.json'),{schemaVersion:1,id:recordId,...row})
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code!=='EEXIST') throw error
+      // Another process published after inspect(). Validate the winner using
+      // the same rules as a sequential retry, including old UUID records.
+      const current=records(loc,base).journal
+      current.requireConsistent()
+      if (current.previous(entry,author)!==recordId) throw error
+    }
+    return {recordId}
+  }
   // One manual result per snapshot and criterion. Retrying identical input is
   // idempotent. Conflicting observations remain visible and block the review.
   const uuid = entry.kind === 'manual' ? digest([data.projectId, id, entry]) : randomUUID()

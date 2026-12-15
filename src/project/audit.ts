@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assess } from '../core/attempt.js'
-import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData } from '../core/model.js'
+import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData, verdictExit } from '../core/model.js'
 import { inspect, readHistory, relatedScopes, config, manifest, workIds, plainPath, readJson, type Location } from './files.js'
 
 // This is a deployment prerequisite, not a way to infer an OS identity.
@@ -159,7 +159,7 @@ export function audit(loc: Location, owner: string) {
     data.tasks ? {requirement:target.id} : {work:target.id}
   return {id:target.id,scope,issues,data:{...data,decision:latest.sequence,
     related:first.related.map(r => ({work:r.target.id,scope:r.data.scope,decision:r.latest.sequence}))},
-    exit:issues.length ? 1 : 0,result:issues.length ? 'blocked' : 'accepted'}
+    exit:verdictExit(issues),result:issues.length ? 'blocked' : 'accepted'}
 }
 
 export function diagnose(loc: Location) {

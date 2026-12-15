@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "a6f9ad6ef389b1460b26af5244dc22d045c220bc215ce5b04afc64830dba4a1f",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-6",
+  "time": "2026-12-15T02:25:33.970Z",
+  "author": "Codex",
+  "snapshot": "086a32aa116216966c8a1771a4ff17a8c9a67c44d7b3b1f72e0ac9c6f2e6a8b5",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "086a32aa116216966c8a1771a4ff17a8c9a67c44d7b3b1f72e0ac9c6f2e6a8b5",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "До правки на b310e7b (rc.7) D1 ломал чтение после двух успешных записей, D6 показывал два долга. На rc.8 tests/stability.test.mjs подтверждает исходный recordId, сохранение ревью, истории и блокировки, один просроченный долг, конфликт 3 при смене автора, задачи или данных. Прежние противоречия блокируют verify, audit --done и имитацию приёмки. Дополнительно 6 прогонов двух тестов по три пары процессов CLI, всего 36 пар. В каждой одна запись."
+    }
+  }
+}
