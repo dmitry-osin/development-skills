@@ -1,75 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { digest, Failure, hashField, nonempty, list, object, requireData, unique } from '../core/model.js'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { digest, Failure, requireData, unique } from '../core/model.js'
 import { version } from '../core/check.js'
-import { init, plainPath, readJson, type Location } from './files.js'
-
-const clients = ['codex','claude'] as const
-type Agent = typeof clients[number]
-const skills = ['work','spec','plan','review','audit'] as const
-type Skill = typeof skills[number]
-type Entry = {agent:Agent,skill:Skill,hash:string|null,previous?:string|null,version?:string}
-
-function skill(value:unknown): Skill {
-  const match = skills.find(name=>name===value)
-  requireData(match,'Неизвестный навык')
-  return match
-}
-
-function source(name:Skill) {
-  const file = fileURLToPath(new URL('../../skills/devskills-'+name+'/SKILL.md',import.meta.url))
-  const bytes = readFileSync(file)
-  requireData(bytes.toString('utf8').replaceAll('\r\n','\n').startsWith('---\nname: devskills-'+name+'\n'),
-    'Некорректный навык ' + name)
-  return bytes
-}
-
-function agent(value:unknown):Agent {
-  requireData(value==='codex' || value==='claude','Допустимы codex и claude')
-  return value
-}
-
-function pathFor(loc:Location, name:Agent,skill:Skill) {
-  return join(loc.root,name==='codex'?'.agents':'.claude','skills','devskills-'+skill,'SKILL.md')
-}
-
-function checksum(bytes:Buffer) {
-  return createHash('sha256').update(bytes).digest('hex')
-}
-
-// Check each segment even on a case-insensitive filesystem.
-function current(root:string,path:string) {
-  let dir = root
-  for (const part of relative(root,path).split(sep)) {
-    if (!existsSync(dir)) return null
-    requireData(lstatSync(dir).isDirectory(),'Ожидался каталог ' + dir)
-    const collision = readdirSync(dir).find(n => n !== part && n.toLowerCase() === part.toLowerCase())
-    if (collision) throw new Failure(3,'CASE_CONFLICT','Конфликт регистра ' + join(dir,collision))
-    dir = join(dir,part)
-    plainPath(dir)
-  }
-  if (!existsSync(path)) return null
-  requireData(lstatSync(path).isFile(),'Ожидался файл ' + path)
-  return checksum(readFileSync(path))
-}
-
-function inventory(file:string,projectId?:string):Entry[] {
-  const data = object(readJson(file),['schemaVersion','projectId','files'],'Установка')
-  requireData(projectId && data.projectId===projectId,'Чужой комплект')
-  const rows = list(data.files,'files',true).map(value => {
-    const row = object(value,['agent','hash'],'Ресурс',['previous','skill','version'])
-    requireData(row.hash !== null || 'previous' in row,'Нет хеша ресурса')
-    // The first kit only contained devskills-work.
-    return {agent:agent(row.agent),skill:skill(row.skill===undefined?'work':row.skill),
-      hash:row.hash===null?null:hashField(row.hash),
-      ...(row.version!==undefined ? {version:nonempty(row.version,'version')} : {}),
-      ...('previous' in row ? {previous:row.previous===null?null:hashField(row.previous)} : {})}
-  })
-  unique(rows.map(r=>r.agent+'/'+r.skill))
-  return rows
-}
+import { init, plainPath, type Location } from './files.js'
+import { clients, skills, source, agent, pathFor, checksum, current, inventory, resourceStatus } from './skills.js'
 
 function replace(root:string,path:string,before:string|null,bytes:Buffer) {
   plainPath(path)
@@ -84,9 +19,9 @@ function replace(root:string,path:string,before:string|null,bytes:Buffer) {
   }
 }
 
-export function install(loc:Location,remove:boolean,selection?:string,apply?:string) {
-  const selected = selection===undefined ? (remove ? [...clients] : []) : unique(selection.split(',')).map(agent)
-  requireData(!loc.external || !selected.length,'Установка навыков требует внутреннего состояния')
+export function install(loc:Location,action:'init'|'update'|'uninstall',selection?:string,apply?:string) {
+  const remove=action==='uninstall'
+  requireData(!loc.external || (action==='init' && selection===undefined),'Установка навыков требует внутреннего состояния')
   const stateRoot = loc.external ? dirname(loc.state) : loc.root
   const configHash = current(stateRoot,join(loc.state,'project.json'))
   const basic = init(loc)
@@ -94,6 +29,11 @@ export function install(loc:Location,remove:boolean,selection?:string,apply?:str
   const manifest = join(loc.state,'install.json')
   let previous = current(stateRoot,manifest)
   const rows = previous ? inventory(manifest,basic.projectId) : []
+  const installed = [...new Set(rows.map(r=>r.agent))]
+  const selected = selection!==undefined ? unique(selection.split(',')).map(agent) :
+    remove ? [...clients] : action==='update' ? installed : []
+  if (action==='update') requireData(selected.length && selected.every(a=>installed.includes(a)),
+    'Для нового клиента сначала выполните init --agents')
   const changes = [...basic.changes]
   const conflicts:string[] = []
   const observed = []
@@ -105,8 +45,9 @@ export function install(loc:Location,remove:boolean,selection?:string,apply?:str
     const desired = remove ? null : checksum(bytes)
     const path = pathFor(loc,name,item)
     const hash = current(loc.root,path)
-    observed.push({path,hash,desired})
-    if (hash !== null && (!row || (row.hash!==hash && row.previous!==hash))) {
+    const status=resourceStatus(row,path,hash,desired)
+    observed.push({path,hash,desired,status})
+    if (status==='unmanaged' || status==='modified') {
       conflicts.push(path)
       continue
     }
@@ -115,7 +56,7 @@ export function install(loc:Location,remove:boolean,selection?:string,apply?:str
     operations.push({name,item,path,hash,bytes,desired})
   }
   if (operations.length) changes.push(manifest)
-  const planId = digest([version,loc,remove,selected,configHash,previous,observed])
+  const planId = digest([version,loc,action,selected,configHash,previous,observed])
   const plan = {...loc,projectId:basic.projectId,changes,conflicts,agents:selected,version,resources:observed}
   if (conflicts.length) return {...plan,changes:[]}
   if (apply===undefined) return changes.length ? {...plan,planId} : plan

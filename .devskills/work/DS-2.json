@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "DS-2",
+  "goal": "Параллельная проверка работ в одном дереве. Отзыв 403785a69115860337a2be545d5a7dd2b82d3e98d81b0c9873d4608b37341a98 проекта 008ce761-9d17-4df3-8e34-ced595744d29 (ezMD). Разделить локальную готовность и приёмку состава поставки.",
+  "paths": [
+    "src/cli/main.ts",
+    "src/core/check.ts",
+    "src/core/parallel.ts",
+    "src/project/files.ts",
+    "src/project/audit.ts",
+    "src/project/run.ts",
+    "src/project/parallel.ts",
+    "tests/parallel.test.mjs",
+    "README.md",
+    "CHANGELOG.md",
+    "docs/contracts.md",
+    "docs/parallel.md",
+    "package.json",
+    "package-lock.json",
+    "skills/devskills-work/SKILL.md",
+    "skills/devskills-audit/SKILL.md",
+    "skills/devskills-review/SKILL.md"
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "Раздельные работы могут выполняться одновременно, без потери собственных результатов при независимой правке. Полный состав изменений виден.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Запустить тесты parallel и сверить результаты verify, resume, status и run до и после изменения соседней работы."
+        }
+      ]
+    },
+    {
+      "id": "AC-2",
+      "expected": "Нет зачёта чужого изменения, незаявленных правок, пересечений, устаревших доказательств, ложного Done или смешанной поставки.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Проверить отрицательные тесты и повторить на реальных EZ-1 и EZ-2 в изолированных каталогах, включая удалённый результат и сломанный GUI."
+        }
+      ]
+    },
+    {
+      "id": "AC-3",
+      "expected": "Сборка, регрессии, CLI, навыки и документация согласованы.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Выполнить npm test и check:p0, проверить пакет и документацию, провести критическое ревью."
+        }
+      ]
+    }
+  ]
+}

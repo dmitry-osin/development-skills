@@ -1,7 +1,8 @@
 import { assess, type Attempt } from './attempt.js'
+import type { Partition } from './parallel.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.4'
+export const version = '0.2.0-rc.6'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -21,11 +22,15 @@ export function compatible(p: Profile) {
 }
 
 export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], profiles: Profile[],
-    programs: Programs, attempts: Attempt[], focus?: string, sourceHash?:string) {
+    programs: Programs, attempts: Attempt[], focus?: string, sourceHash?:string, part?:Partition, managed: string[] = []) {
   const issues: Reason[] = []
   const baseline = digest(base)
-  const snapshot = digest([baseline, work, profiles, files, programs, environment])
-  const diff = changes(base.files, files)
+  const snapshot = digest([baseline,work,profiles,part?.files ?? files,programs,environment,...(part?[part.id]:[])])
+  const allChanges = changes(base.files, files)
+  // Keep the full manifest in the snapshot and every change in the audit.
+  // Only a verified replacement of an existing copy gets separate attribution.
+  const skillChanges=allChanges.filter(d=>d.kind==='modified' && managed.includes(d.path))
+  const diff=(part?.diff ?? allChanges).filter(d=>!skillChanges.some(c=>c.path===d.path))
   const plan = base.work
   const paths = closure(plan.tasks ?? [plan],focus)
   const tasks = [...paths.keys()]
@@ -33,7 +38,8 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const profileChanged = digest(base.profiles ?? []) !== digest(profiles)
   if (digest(plan) !== digest(work) || profileChanged)
     issues.push(reason('SCOPE_CHANGED',work.id,'Условия или профили изменились после начала работы'))
-  if (!diff.some(d => d.path !== plan.source?.path)) issues.push(reason('NO_CHANGE', work.id, 'Изменений относительно исходной версии нет'))
+  if (!diff.some(d => d.path !== plan.source?.path && plan.paths.some(p=>d.path===p || d.path.startsWith(p+'/'))))
+    issues.push(reason('NO_CHANGE', work.id, 'Нет собственных изменений в пределах работы'))
   for (const {path} of diff) {
     if (!plan.paths.some(p => path === p || path.startsWith(p + '/')))
       issues.push(reason('OUT_OF_SCOPE',path,'Изменение вне указанных путей'))
@@ -146,6 +152,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const workReview = focus ? digest([snapshot,(plan.tasks ?? [plan]).map(t=>t.id).sort(),evidence,attempts]) : review
   return {issues,workReview,data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
     revision:digest(plan),feature:plan.feature,questions,fileMap:plan.fileMap,adr:plan.adr,
-    paths:plan.paths,card:plan.card,sourceHash,diff,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,
+    paths:plan.paths,card:plan.card,sourceHash,diff:allChanges,skillChanges,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,
+    parallel:part && {id:part.id,peers:part.peers,foreign:part.foreign},
     changedChecks,checkReview:digest([snapshot,changedChecks]),risks:plan.risks ?? [],tasks:plan.tasks,source:plan.source}}
 }

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "DS-3",
+  "goal": "Управляемое обновление установленных навыков и диагностика расхождений без удаления истории ezMD. Отделить подтверждённое обновление комплекта от изменений приложения.",
+  "paths": [
+    "src/cli/main.ts",
+    "src/core/check.ts",
+    "src/core/parallel.ts",
+    "src/project/discover.ts",
+    "src/project/files.ts",
+    "src/project/json.ts",
+    "src/project/skills.ts",
+    "src/project/install.ts",
+    "src/project/run.ts",
+    "tests/update.test.mjs",
+    "docs/contracts.md",
+    "docs/parallel.md",
+    "docs/update.md",
+    "README.md",
+    "CHANGELOG.md",
+    "package.json",
+    "package-lock.json"
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "Видны актуальность и конфликт каждого навыка, обновление по плану затрагивает только установленных клиентов.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Проверить doctor, preview, повтор без изменений, конфликт и устаревший план."
+        }
+      ]
+    },
+    {
+      "id": "AC-2",
+      "expected": "Обновление нельзя зачесть как реализацию, скрыть подмену, пропажу или изменение входов. История работ доступна.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Сверить полный diff и отказ на подменах, проверить обе задачи ezMD после обновления."
+        }
+      ]
+    },
+    {
+      "id": "AC-3",
+      "expected": "Комплект совместим с существующими проектами, документирован и проверен.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Выполнить npm test, check:p0 и сверить команды и ссылки."
+        }
+      ]
+    }
+  ]
+}

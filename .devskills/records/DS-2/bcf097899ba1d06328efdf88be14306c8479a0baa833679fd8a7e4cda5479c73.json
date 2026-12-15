@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "bcf097899ba1d06328efdf88be14306c8479a0baa833679fd8a7e4cda5479c73",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-2",
+  "time": "2026-12-15T00:11:31.808Z",
+  "author": "codex",
+  "snapshot": "6afe1b4c6f7ed8af5418da084926e4b9103ea13131551acba1b321ab40057987",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "6afe1b4c6f7ed8af5418da084926e4b9103ea13131551acba1b321ab40057987",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "В тестовых копиях ezMD с теми же снимками done без свежих наблюдений дал STALE. Возврат отчёта EZ-2 к исходному отсутствию при трёх новых положительных записях дал NO_CHANGE. Посторонний файл дал OUT_OF_SCOPE, неверный title провалил display, подмена условий остановила аудит. В тестах с моделью владельца неподтверждённая группа и смешанная поставка отклонены. В основном проекте audit --required вернул NO_AUTHORITY."
+    }
+  }
+}

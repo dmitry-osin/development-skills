@@ -5,58 +5,17 @@ import { continuation, handoffInput, heads, parseContext, type Transfer } from '
 import { requirements } from '../core/spec.js'
 import { gitState } from './git.js'
 import { parseAttempt } from '../core/attempt.js'
-import { evaluate, type Programs } from '../core/check.js'
+import { evaluate, version, type Programs } from '../core/check.js'
+import { skillState } from './skills.js'
+import { plainPath, readJson } from './json.js'
+export { plainPath, readJson }
+import { groupFor, partition, protectedInput } from '../core/parallel.js'
 import { digest, excludedDirs, Failure, hashField, identifier, nonempty, object, parseBaseline, parseEntry,
   parseWork, parseProfiles, validateLinks, reason, type Profile, type Work, unique, relativePath, requireData, type Baseline, type Manifest } from '../core/model.js'
 
 function inside(parent: string, child: string) {
   const part = relative(parent, child)
   return !isAbsolute(part) && part !== '..' && !part.startsWith('..' + sep)
-}
-
-// Reject links, including junctions and dangling links, before touching managed paths.
-export function plainPath(path: string) {
-  let current = resolve(path)
-  while (true) {
-    const stat = lstatSync(current, {throwIfNoEntry: false})
-    requireData(!stat?.isSymbolicLink(), 'Ссылка в пути: ' + current)
-    const parent = dirname(current)
-    if (parent === current) return
-    current = parent
-  }
-}
-
-// JSON.parse keeps the last value for duplicate keys. Reject ambiguous records,
-// including escaped spellings of a key, before using that parsed value.
-function rejectDuplicateKeys(text: string) {
-  const stack: Set<string>[] = []
-  for (const token of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)) {
-    const part = token[0]
-    if (part === '{') stack.push(new Set())
-    else if (part === '}') stack.pop()
-    else if (part.endsWith(':')) {
-      const key = JSON.parse(part.slice(0,-1))
-      const keys = stack.at(-1)!
-      requireData(!keys.has(key),'Повтор ключа JSON')
-      keys.add(key)
-    }
-  }
-}
-
-export function readJson(path: string | 0): unknown {
-  if (path !== 0) {
-    plainPath(path)
-    requireData(lstatSync(path).isFile(), 'Ожидался файл: ' + path)
-  }
-  const bytes = readFileSync(path)
-  try {
-    const text = new TextDecoder('utf-8', {fatal:true}).decode(bytes)
-    const result = JSON.parse(text)
-    rejectDuplicateKeys(text)
-    return result
-  } catch {
-    throw new Failure(2, 'INVALID_JSON', 'Некорректный JSON UTF-8: ' + (path || 'stdin'))
-  }
 }
 
 export function create(path: string, data: unknown) {
@@ -304,6 +263,77 @@ export function sequence(index: number) {
   return String(index).padStart(6,'0') + '.json'
 }
 
+function members(loc:Location,ids:string[]) {
+  const {projectId,profiles,excludeDirs}=config(loc)
+  return unique(ids.map(identifier)).sort().map(id=>{
+    const b=parseBaseline(readJson(basePath(loc,id)))
+    requireData(b.work.id===id && b.projectId===projectId &&
+      digest(b.work)===digest(task(loc,id)) && digest(b.profiles ?? [])===digest(profiles) &&
+      digest(b.excludeDirs ?? [])===digest(excludeDirs),'Изменены условия параллельной работы '+id)
+    return b
+  })
+}
+
+function activeGroup(loc:Location,base:Baseline,files:Manifest) {
+  const path=join(loc.state,'parallel.json')
+  plainPath(path)
+  if (!existsSync(path)) return
+  const row=object(readJson(path),['schemaVersion','projectId','members'],'Параллельные работы')
+  requireData(row.projectId===base.projectId && Array.isArray(row.members),'Чужая группа работ')
+  const ids=row.members.map(m=>identifier(object(m,['work','baseline'],'Участник').work))
+  if (!ids.includes(base.work.id)) return
+  const bases=members(loc,ids)
+  const group=groupFor(bases)
+  requireData(digest(group)===digest(row) && bases.some(b=>digest(b)===digest(base)),
+    'Изменён состав параллельных работ или исходные версии')
+  return partition(loc.root,base,bases,files,digest(group))
+}
+
+function installedSkills(loc:Location,base:Baseline,files:Manifest) {
+  const kit=skillState(loc,base.projectId)
+  const issues=kit.resources.filter(r=>r.status!=='current' || r.version!==version).map(r=>
+    reason('SKILL_MISMATCH',r.path,r.status==='current' ? 'Обновите версию в реестре через update' :
+      'Состояние навыка — '+r.status+'. См. doctor и update'))
+  const managed:string[]=[]
+  if (kit.status==='current') {
+    const original=new Map(base.files)
+    const actual=new Map(files)
+    const protectedPath=protectedInput(loc.root,base)
+    for (const {path,desired} of kit.resources) {
+      if (original.has(path) && actual.get(path)===desired &&
+          original.get(path)!==desired && !protectedPath(path)) managed.push(path)
+    }
+  }
+  return {issues,managed}
+}
+
+export function parallel(loc:Location,ids:string[],clear:boolean,apply?:string) {
+  const path=join(loc.state,'parallel.json')
+  plainPath(path)
+  const saved=existsSync(path) ? readJson(path) : undefined
+  requireData(clear ? !ids.length && saved!==undefined : ids.length>=2,
+    'Укажите две или более начатые работы либо --clear для существующей группы')
+  const files=manifest(loc,config(loc).excludeDirs)
+  const bases=clear ? [] : members(loc,ids)
+  const group=clear ? undefined : groupFor(bases)
+  requireData(clear || saved===undefined || digest(saved)===digest(group),
+    'Уже есть другая группа. Для отключения просмотрите parallel --clear')
+  const works=bases.map(b=>{
+    const part=partition(loc.root,b,bases,files,digest(group))
+    const {managed,issues}=installedSkills(loc,b,files)
+    return {work:b.work.id,paths:b.work.paths,foreign:part.foreign,issues,
+      skillChanges:part.diff.filter(d=>managed.includes(d.path)),
+      unexpected:part.diff.filter(d=>!managed.includes(d.path) && !b.work.paths.some(p=>d.path===p || d.path.startsWith(p+'/')))}
+  })
+  const planId=digest([loc,saved,group,files,works])
+  const result={path,group:group ? digest(group) : null,works,previous:saved,planId}
+  if (apply===undefined) return result
+  requireData(apply===planId,'Устаревший план параллельной работы')
+  if (clear) unlinkSync(path)
+  else if (saved===undefined) publish(loc,path,group)
+  return result
+}
+
 export function inspect(loc: Location, id: string, focus?: string, running = false, snapshot?: Manifest) {
   const {projectId,profiles,excludeDirs} = config(loc)
   const base = parseBaseline(readJson(basePath(loc, id)))
@@ -323,10 +353,13 @@ export function inspect(loc: Location, id: string, focus?: string, running = fal
   }
   const attempts = readHistory(join(loc.state,'runs',id),base.work,false,running)
   const {entries,history,transfers} = records(loc,base)
-  const result = evaluate(base,work,files,entries,profiles,programs(loc,profiles),attempts,focus,sourceHash)
+  const part=activeGroup(loc,base,files)
+  const {managed,issues}=installedSkills(loc,base,files)
+  const result = evaluate(base,work,files,entries,profiles,programs(loc,profiles),attempts,focus,sourceHash,part,managed)
+  result.issues.push(...issues)
   const tips = heads(transfers)
   if (tips.length>1) result.issues.push(reason('HANDOFF_CONFLICT',id,'Продолжения требуют сверки'))
-  return {...result,plan:base.work,base,files,history,transfers,tips}
+  return {...result,plan:base.work,base,files,runFiles:part?.files ?? files,history,transfers,tips}
 }
 
 export function workIds(loc: Location) {
@@ -454,7 +487,7 @@ export function status(loc:Location) {
     }
     const {issues,data} = overview(loc,id)
     return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,claims:data.claims,
-      handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,issues}
+      handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
   })
   return {projectId,works}
 }

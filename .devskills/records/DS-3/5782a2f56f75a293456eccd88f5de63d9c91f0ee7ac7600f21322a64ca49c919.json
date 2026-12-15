@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "5782a2f56f75a293456eccd88f5de63d9c91f0ee7ac7600f21322a64ca49c919",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-3",
+  "time": "2026-12-15T00:24:59.144Z",
+  "author": "codex",
+  "snapshot": "356a9f8ece9e373965f3f1327158bcd741b89085c6838bc81a09e7cf64949fe0",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "356a9f8ece9e373965f3f1327158bcd741b89085c6838bc81a09e7cf64949fe0",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "В тестовой копии ezMD изменение SKILL.md дало SKILL_MISMATCH и отказ update. Удаление результата EZ-2 даже с тремя положительными наблюдениями дало NO_CHANGE. Сломанный title провалил display. В основном проекте обе базы и условия сохранены, три skillChanges видны отдельно. После новых проверок EZ-1 4/4, EZ-2 3/3 и две актуальные передачи."
+    }
+  }
+}

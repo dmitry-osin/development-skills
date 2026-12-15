@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "bbdf2d3e1da9dcb9f171f55216cf9b969acc9ca4161e64b4b67616d9d3567dea",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-2",
+  "time": "2026-12-15T00:11:31.941Z",
+  "author": "codex",
+  "snapshot": "6afe1b4c6f7ed8af5418da084926e4b9103ea13131551acba1b321ab40057987",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "6afe1b4c6f7ed8af5418da084926e4b9103ea13131551acba1b321ab40057987",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "На Windows npm test 81/81 и npm run check:p0 прошли, отчёт artifacts/p0-ZOm4Dt/report.json, 8 тестов пилота. В архиве rc.5 есть parallel, документация и пять навыков без .devskills. Проверены 149 ссылок, матрица 36 требований и 27 сценариев, quick_validate пяти навыков и git diff --check."
+    }
+  }
+}

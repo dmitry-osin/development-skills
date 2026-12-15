@@ -63,10 +63,9 @@ async function execute(root:string, cmd:Programs[string], ids:string[], runId:st
   }
 }
 
-// External state can serve a read-only source tree. Run the program against
-// the same bytes in a fresh directory, without copying repository metadata.
+// External or parallel runs use a fresh copy of the exact selected inputs.
 async function executeCopy(loc:Location,files:Manifest,cmd:Programs[string],ids:string[],runId:string) {
-  const parent = realpathSync.native(loc.state)
+  const parent = realpathSync.native(loc.external ? loc.state : tmpdir())
   const root = mkdtempSync(join(parent,'run-copy-'))
   const copy = {...loc,root}
   try {
@@ -93,10 +92,10 @@ async function executeCopy(loc:Location,files:Manifest,cmd:Programs[string],ids:
 export async function runCheck(loc: Location,id:string,options:Options) {
   const profile = identifier(options.profile)
   const check = identifier(options.check)
-  const {plan,data,issues,files} = inspect(loc,id,options.task)
+  const {plan,data,issues,runFiles,files} = inspect(loc,id,options.task)
   if (issues.some(i=>i.code==='HANDOFF_CONFLICT'))
     throw new Failure(3,'HANDOFF_CONFLICT','Сначала сверьте продолжения')
-  requireData(!issues.some(i => ['SCOPE_CHANGED','SOURCE_CHANGED'].includes(i.code)),'Изменены условия проверки')
+  requireData(!issues.some(i => ['SCOPE_CHANGED','SOURCE_CHANGED','SKILL_MISMATCH'].includes(i.code)),'Изменены условия проверки')
   const ids = expected(plan,profile,check)
   requireData(data.outcomes.some(o => o.profile === profile && o.check === check),'Проверка вне задачи')
   const cmd = data.programs[profile + '/' + check]
@@ -104,8 +103,11 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   const dir = join(loc.state,options.repeat ? 'repeats' : 'runs',id)
   const prior = options.repeat ? readHistory(dir,plan,true) : data.attempts
   const analysis = options.analysis === undefined ? undefined : nonempty(options.analysis,'analysis')
+  const isolated=loc.external || !!data.parallel
+  if (options.repeat && data.parallel?.foreign.length)
+    throw new Failure(1,'PARALLEL_DELIVERY','Повтор требует копии без изменений соседних работ')
   const preview = {mode,work:id,scope:data.scope,profile,check,root:loc.root,state:loc.state,
-    executionRoot:loc.external ? join(loc.state,'run-copy-*') : loc.root,
+    executionRoot:isolated ? join(loc.external ? loc.state : tmpdir(),'run-copy-*') : loc.root,parallel:data.parallel?.id,
     executable:cmd.program === 'node' ? process.execPath : resolve(loc.root,cmd.cwd,cmd.program),
     command:cmd,cases:ids,snapshot:data.snapshot,environment:data.environment,review:data.review,
     history:digest(prior),analysis}
@@ -117,16 +119,26 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   const lock = join(dir,'.running')
   create(lock,{runId,planId})
   const time = new Date().toISOString()
-  const current = () => inspect(loc,id,options.task,!options.repeat).data
-  if (current().review !== data.review || digest(readHistory(dir,plan,!!options.repeat,true)) !== preview.history)
-    throw new Failure(3,'RUN_CONFLICT','Состояние изменилось перед запуском')
+  const current = () => inspect(loc,id,options.task,!options.repeat)
+  const changed = () => {
+    const {data:now,issues}=current()
+    return issues.some(i=>i.code==='SKILL_MISMATCH') || now.review!==data.review || (options.repeat && now.parallel?.foreign.length)
+  }
+  try {
+    if (changed() || digest(readHistory(dir,plan,!!options.repeat,true)) !== preview.history)
+      throw new Failure(3,'RUN_CONFLICT','Состояние изменилось перед запуском')
+  } catch (error) {
+    // No command was started. Do not leave this work locked after a race.
+    if (digest(readJson(lock))===digest({runId,planId})) unlinkSync(lock)
+    throw error
+  }
   let result: Result
   try {
     result = !compatible(data.profiles.find(p => p.id === profile)!) || !cmd.binary
       ? {status:'unavailable',detail:'Нет программы или совместимого стенда',exitCode:null}
-      : loc.external ? await executeCopy(loc,files,cmd,ids,runId)
+      : isolated ? await executeCopy(loc,options.repeat ? files : runFiles,cmd,ids,runId)
       : await execute(loc.root,cmd,ids,runId)
-    if (current().review !== data.review)
+    if (changed())
       result = {...result,status:'error',detail:'CHANGED_DURING_RUN'}
   } catch {
     result = {status:'error',detail:'Не удалось запустить программу или сверить входы',exitCode:null}

@@ -36,13 +36,14 @@ function policy(owner: string, loc: Location) {
     requireData(!overlaps(dir, owner) && !overlaps(owner, dir), 'Проверяемые данные пересекаются с данными владельца')
   }
   const target = object(readJson(join(owner, 'target.json')),
-    ['schemaVersion', 'projectId', 'root', 'state', 'workId', 'baseline', 'current'], 'Задание владельца',['task','blockers','related'])
+    ['schemaVersion', 'projectId', 'root', 'state', 'workId', 'baseline', 'current'], 'Задание владельца',['task','blockers','related','parallel'])
   if (!target.workId) throw new Failure(1, 'EMPTY_SCOPE', 'Не задана область приёмки')
   if (target.root !== loc.root || target.state !== loc.state)
     throw new Failure(1, 'WRONG_PROJECT', 'Владелец выбрал другой проект или каталог состояния')
   requireData(typeof target.current === 'number' && Number.isSafeInteger(target.current) &&
     target.current >= 0 && target.current <= 999999, 'Неверный номер решения')
   return {projectId: identifier(target.projectId), id: identifier(target.workId),
+    parallel:target.parallel===undefined ? undefined : hashField(target.parallel),
     task:target.task === undefined ? undefined : identifier(target.task),
     related:target.related === undefined ? [] : unique(list(target.related,'related',true).map(identifier)).sort(),
     blockers:target.blockers === undefined ? [] : unique(list(target.blockers,'blockers',true).map(hashField)),
@@ -87,6 +88,10 @@ function evaluateOwner(loc: Location, owner: string) {
   const add = (code:string,message:string) => issues.push(reason(code,target.id,message))
   if (target.projectId !== data.projectId || target.baseline !== data.baseline)
     add('BASE_MISMATCH','Проект или исходные условия отличаются от утверждённых')
+  if (target.parallel!==data.parallel?.id)
+    add('PARALLEL_SCOPE','Владелец не подтвердил точный состав параллельной группы')
+  if (data.parallel?.foreign.length)
+    add('PARALLEL_DELIVERY','Для приёмки нужна копия без изменений соседних работ')
   if (latest.review !== data.review)
     add('STALE_DECISION','Владелец проверял другой результат')
   if (plan.tasks && (digest(latest.tasks) !== digest(data.scope) || !latest.assessment))
@@ -179,7 +184,7 @@ export function diagnose(loc: Location) {
         for (const other of link.tasks)
           for (const issue of focused(link.id,other).issues)
             issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
-      claims.push({work:id,task,summary:check.data.summary})
+      claims.push({work:id,task,summary:check.data.summary,parallel:check.data.parallel})
     }
   }
   if (!claims.length) issues.push(reason('EMPTY_SCOPE','','Нет заявлений о завершении'))

@@ -8,7 +8,7 @@ import { digest, Failure, identifier, nonempty, reason, requireData, type Reason
 import { install } from '../project/install.js'
 import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
 import { discover, doctor } from '../project/discover.js'
-import { resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
+import { parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
 import { runCheck } from '../project/run.js'
 import { audit, diagnose, installedAuthority } from '../project/audit.js'
 
@@ -16,12 +16,15 @@ const help = [
   'Development Skills ' + version,
   'devskills --version [--json]',
   'devskills [--root PATH] [--state EXTERNAL_PATH] [--json] COMMAND',
-  '  doctor [--brief]        Корень, Git, доступные возможности',
+  '  doctor [--brief]        Корень, Git, навыки и доступные возможности',
   '  init [--agents codex,claude] [--apply PLAN_ID]',
+  '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
   '  status [ID]             Задания, история и состояние проверок',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '  resume ID [--brief]     Сравнить с исходной версией',
+  '  parallel ID ID... [--apply PLAN_ID]   Объединить начатые работы для раздельной проверки',
+  '  parallel --clear [--apply PLAN_ID]   Вернуть проверку всего дерева',
   '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
   '                         Просмотр или выполнение одной программы',
@@ -63,7 +66,7 @@ async function main() {
     help: {type: 'boolean', short: 'h'}, required: {type: 'boolean'},
     done:{type:'boolean'},task:{type:'string'},check:{type:'string'},profile:{type:'string'},
     repeat:{type:'boolean'},analysis:{type:'string'},
-    start: {type: 'boolean'}, input: {type: 'string'}, apply: {type: 'string'}
+    start: {type: 'boolean'}, clear:{type:'boolean'}, input: {type: 'string'}, apply: {type: 'string'}
   }})
   const supplied = tokens.filter(t=>t.kind==='option').map(t=>t.name)
   requireData(new Set(supplied).size===supplied.length,'Параметр передан несколько раз')
@@ -80,9 +83,10 @@ async function main() {
   }
   const [action,id] = positionals
   const options = new Map([
-    ['doctor',['brief']], ['init',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief']], ['record',['input','author']], ['status',[]],
+    ['doctor',['brief']], ['init',['apply','agents']], ['update',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief']], ['record',['input','author']], ['status',[]],
     ['board',['cli','input','apply']],['import',['input','apply']],['release',['input']],
     ['verify',['task','brief']], ['audit',['required','done']], ['feedback',['input','brief']],
+    ['parallel',['clear','apply']],
     ['run',['profile','check','task','repeat','analysis','apply']]
   ])
   const allowed = options.get(action)
@@ -90,10 +94,14 @@ async function main() {
   command = action
   requireData(Object.keys(values).every(key => ['root','state','json',...allowed].includes(key)),
     'Параметр неприменим к этой команде')
-  const single = (action==='status' && id===undefined) || ['doctor','init','uninstall','audit','import','release'].includes(action)
+  const single = (action==='status' && id===undefined) || ['doctor','init','update','uninstall','audit','import','release'].includes(action)
   function input() {
     const file = nonempty(values.input,'--input')
     return readJson(file==='-'?0:file)
+  }
+  if (action==='parallel') {
+    const data=parallel(discover(values.root,values.state).loc,positionals.slice(1),!!values.clear,values.apply)
+    return report(0,values.apply===undefined?'preview':values.clear?'cleared':'configured',data)
   }
   if (action==='feedback') {
     if (id==='collect') {
@@ -145,11 +153,13 @@ async function main() {
     return report(0,values.apply===undefined?'preview':'linked',plan)
   }
   if (action==='doctor') return report(0,'diagnosis',doctor(loc,via,values.brief))
-  if (action === 'init' || action==='uninstall') {
-    const plan = install(loc,action==='uninstall',values.agents,values.apply)
+  if (action === 'init' || action==='update' || action==='uninstall') {
+    const plan = install(loc,action,values.agents,values.apply)
     if (plan.conflicts.length) return report(3,'blocked',plan,
       plan.conflicts.map(path=>reason('INSTALL_CONFLICT',path,'Чужой или изменённый навык')))
-    return report(0, 'planId' in plan ? 'preview' : action==='init' ? 'initialized' : 'uninstalled', plan)
+    const result = action==='update' ? (plan.changes.length ? 'updated' : 'current') :
+      action==='init' ? 'initialized' : 'uninstalled'
+    return report(0, 'planId' in plan ? 'preview' : result, plan)
   }
   if (action==='status' && !id) {
     const data = status(loc)
@@ -186,7 +196,7 @@ async function main() {
       const eol = data.checkoutEol
       const checkoutEol = eol && {lf:eol.lf.length,crlf:eol.crlf.length,
         hint:'Окончания строк отличаются от передачи. Ожидаемые пути см. в resume '+id+' --json, data.checkoutEol'}
-      const short = {id,goal,snapshot,summary,links,checkoutEol,blockers:blockers.map(b=>b.hash),
+      const short = {id,goal,snapshot,summary,links,checkoutEol,skillChanges:data.skillChanges,parallel:data.parallel,blockers:blockers.map(b=>b.hash),
         handoff:{status:handoff.status,next:handoff.next},lastCheck,debts}
       const argsSize = (value:unknown)=>Buffer.byteLength(JSON.stringify(value,null,2))
       if (argsSize([short,issues])<12000)
@@ -200,7 +210,7 @@ async function main() {
     return report(conflict?3:0,conflict?'conflict':'overview',data,issues)
   }
   const {issues,data} = verify(loc,selected.work,selected.task)
-  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,
+  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,skillChanges:data.skillChanges,parallel:data.parallel,
     outcomes:data.outcomes.map(({key,status,caseResult})=>({key,status,caseStatus:caseResult?.status}))} : data
   return issues.length ? report(1,'blocked',result,issues) : report(0,'ready_for_review',result)
 }

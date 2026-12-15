@@ -1,3 +1,4 @@
+import { skillState } from './skills.js'
 import { accessSync, constants, lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Failure, requireData } from '../core/model.js'
@@ -50,10 +51,12 @@ export function doctor(loc:Location,via:string,brief=false) {
   const git = brief && state?.available ? {available:true,branch:state.branch,head:state.head,
     counts:{staged:state.staged.length,unstaged:state.unstaged.length,untracked:state.untracked.length,
       conflicts:state.conflicts.length,lineEndings:state.lineEndings.length}} : state
+  const kit=skillState(loc,projectId)
   const tools = Object.fromEntries(['git','codex','claude','backlog'].map(tool =>
     [tool,!!executable(tool,loc.root)]))
   return {...loc,via,version,projectId,excludeDirs:settings?.excludeDirs,initialized:known,tools,git:git ?? null,
     occupied,rootWritable,stateWritable,
+    skills:brief ? {...kit,resources:kit.resources.map(({agent,skill,status,version})=>({agent,skill,status,version}))} : kit,
     capabilities:{explicitRootRequired:via==='cwd',read:known,record:known && stateWritable,
       skills:!occupied && !loc.external && rootWritable && stateWritable && writable(join(loc.root,'.agents')) && writable(join(loc.root,'.claude')),
       run:known && (loc.external || rootWritable) && stateWritable && (!process.permission || process.permission.has('child'))}}

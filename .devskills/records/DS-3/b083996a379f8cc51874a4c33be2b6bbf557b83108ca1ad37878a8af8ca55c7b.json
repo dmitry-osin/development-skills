@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "b083996a379f8cc51874a4c33be2b6bbf557b83108ca1ad37878a8af8ca55c7b",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-3",
+  "time": "2026-12-15T00:24:59.279Z",
+  "author": "codex",
+  "snapshot": "356a9f8ece9e373965f3f1327158bcd741b89085c6838bc81a09e7cf64949fe0",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "356a9f8ece9e373965f3f1327158bcd741b89085c6838bc81a09e7cf64949fe0",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "На Windows npm test 89/89, включая восемь сценариев обновления. Проверка check:p0 прошла, 8 тестов пилота. Отчёт artifacts/p0-qQo1bI/report.json. В архиве rc.6 есть пять навыков, новые модули, тесты и руководство, нет .devskills. Проверены 153 ссылки, матрица требований и git diff --check."
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "23cd77bbb7be871e98644d648b38cdb0af02ed8588cd714d2753a19e8bd79bc6",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-3",
+  "time": "2026-12-15T00:24:59.009Z",
+  "author": "codex",
+  "snapshot": "356a9f8ece9e373965f3f1327158bcd741b89085c6838bc81a09e7cf64949fe0",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "356a9f8ece9e373965f3f1327158bcd741b89085c6838bc81a09e7cf64949fe0",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "В ezMD обновлены work, review и audit и реестр. На rc.6 doctor показал пять current, SHA-256 всех пяти совпали с комплектом. Повторный update вернул current. В тестах отклонены неизвестный клиент, устаревший план, изменённый и незарегистрированный навык."
+    }
+  }
+}
