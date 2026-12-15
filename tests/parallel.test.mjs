@@ -130,9 +130,10 @@ test('parallel: runs see isolated inputs, changed sibling does not stale the run
   const script=readFileSync(new URL('../examples/save/tools/report.mjs',import.meta.url),'utf8')
   const f=setup(t,sample(),config(),script+"\nimport {existsSync as present} from 'node:fs'; if(present('report.md')) process.exitCode=1\n")
   addPeer(f)
+  enable(f,saveId)
+  assert.equal((await f.check()).status,'failed')
   f.fix()
   write(f,'report.md')
-  enable(f,saveId)
   assert.equal((await f.check()).status,'passed')
   const before=f.view('TASK-17').data
   write(f,'report.md','another version')

@@ -24,6 +24,7 @@ test('AT-09: missing tasks, cycles, duplicate links, unassigned tasks and absent
 
 test('AT-09/18: partial acceptance on a separate copy leaves native SAVE-01 pending',async t=>{
   const f=setup(t)
+  assert.equal((await f.check()).status,'failed')
   f.fix()
   const task='TASK-17'
   assert.equal((await f.check()).status,'passed')
@@ -89,7 +90,7 @@ test('AT-09/14/15: two tasks per criterion, model restart with artifact, owner r
 
 test('AT-17/18: done and archive are claims, chain includes Z and cancellation blocks X',t=>{
   const w=sample()
-  w.tasks=['X','Y','Z','OTHER'].map((id,i)=>i<2?{id,dependsOn:[i?'Z':'Y']}:{id})
+  w.tasks=['X','Y','Z','OTHER'].map((id,i)=>({id,kind:'verification',dependsOn:i<2?[i?'Z':'Y']:[]}))
   w.criteria=w.tasks.map(({id})=>({id:'AC-'+id,expected:'Открыт '+id,checks:[
     {type:'manual',task:id,check:'open',profile:'local',procedure:'Открыть '+id}]}))
   const f=setup(t,w)
@@ -120,6 +121,7 @@ test('AT-17/18: done and archive are claims, chain includes Z and cancellation b
 
 test('AT-13: profile, procedure, rule, test, source and added file invalidate approval, notes do not',async t=>{
   const f=setup(t)
+  assert.equal((await f.check()).status,'failed')
   f.fix()
   await f.check()
   await f.repeat('TASK-17')
@@ -154,6 +156,7 @@ test('AT-09: shared task needs all baselines and an independent decision for bot
     checks:[{task,profile:'local',check:'look',type:'manual',procedure:'Сравнить оба результата'}]}]}
   save(join(f.loc.state,'work',other+'.json'),extra)
   const {projectId,baseline}=start(f.loc,other)
+  assert.equal((await f.check()).status,'failed')
   f.fix()
   await f.check()
   await f.repeat(task)

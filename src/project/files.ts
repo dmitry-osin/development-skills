@@ -5,7 +5,9 @@ import { continuation, handoffInput, heads, parseContext, type Transfer } from '
 import { requirements } from '../core/spec.js'
 import { gitState } from './git.js'
 import { JournalIndex, slot } from './journal.js'
+import { checkNames, taskDefinition } from './selection.js'
 import { parseAttempt } from '../core/attempt.js'
+import { manualBefore, type Failures } from '../core/evidence.js'
 import { evaluate, version, type Programs } from '../core/check.js'
 import { skillState } from './skills.js'
 import { plainPath, readJson } from './json.js'
@@ -208,6 +210,9 @@ export function start(loc: Location, id: string) {
   const file = basePath(loc, id)
   plainPath(file)
   if (existsSync(file)) throw new Failure(3, 'ALREADY_STARTED', 'Исходная версия уже зафиксирована')
+  const check=checkNames(loc.state)
+  check(id)
+  for (const task of work.tasks ?? []) check(task.id)
   const files = manifest(loc,excludeDirs)
   inputs(loc,work,profiles,files,excludeDirs)
   validateMap(work,files)
@@ -226,6 +231,7 @@ function records(loc: Location, base: Baseline) {
   plainPath(dir)
   const transfers:Transfer[] = []
   const journal = new JournalIndex()
+  const failures:Failures=new Map()
   const entries = []
   const history = []
   if (existsSync(dir)) for (const file of readdirSync(dir).sort()) {
@@ -248,12 +254,13 @@ function records(loc: Location, base: Baseline) {
     } else {
       requireData(!('context' in row),'Неожиданный контекст')
       const entry = parseEntry(row.entry,base.work)
+      if (entry.kind==='manual' && entry.observation.status==='failed') failures.set(id,entry)
       if (journal.include(entry,author,id)) entries.push(entry)
       history.push({id,time,author,snapshot,entry})
     }
   }
   history.sort((a,b)=>a.time.localeCompare(b.time) || a.id.localeCompare(b.id))
-  return {entries,history,transfers,journal}
+  return {entries,history,transfers,journal,failures}
 }
 
 export function readHistory(dir: string, work: Work, repeat = false, running = false) {
@@ -366,14 +373,14 @@ export function inspect(loc: Location, id: string, focus?: string, running = fal
   }
   const runs=join(loc.state,'runs',id)
   const attempts = atPath(runs,()=>readHistory(runs,base.work,false,running))
-  const {entries,history,transfers,journal} = atPath(join(loc.state,'records',id),()=>records(loc,base))
+  const {entries,history,transfers,journal,failures} = atPath(join(loc.state,'records',id),()=>records(loc,base))
   const part=activeGroup(loc,base,files)
   const {managed,issues}=installedSkills(loc,base,files)
-  const result = evaluate(base,work,files,entries,profiles,programs(loc,profiles),attempts,focus,sourceHash,part,managed)
+  const result = evaluate(base,work,files,entries,failures,profiles,programs(loc,profiles),attempts,focus,sourceHash,part,managed)
   result.issues.push(...issues,...journal.conflicts)
   const tips = heads(transfers)
   if (tips.length>1) result.issues.push(reason('HANDOFF_CONFLICT',id,'Продолжения требуют сверки'))
-  return {...result,plan:base.work,base,files,runFiles:part?.files ?? files,history,transfers,tips,journal}
+  return {...result,plan:base.work,base,files,runFiles:part?.files ?? files,history,transfers,tips,journal,failures}
 }
 
 type Unavailable = (id:string,path:string,error:unknown)=>void
@@ -430,10 +437,9 @@ export function relatedScopes(loc: Location, id: string, data: ReturnType<typeof
     const base = bases?.get(other) ?? parseBaseline(readJson(basePath(loc,other)))
     const tasks = []
     for (const t of base.work.tasks ?? []) {
-      if (!data.scope.includes(t.id)) continue
-      const own = data.tasks.find(v => v.id === t.id)
-      requireData(own && digest([...(own.dependsOn ?? [])].sort()) === digest([...(t.dependsOn ?? [])].sort()),
-        'Несогласованные зависимости ' + t.id)
+      const own = data.tasks.find(v => v.id.toUpperCase() === t.id.toUpperCase())
+      if (!own || !data.scope.includes(own.id)) continue
+      requireData(taskDefinition(own)===taskDefinition(t),'Несогласованные определения задачи ' + t.id)
       tasks.push(t.id)
     }
     if (tasks.length) links.push({id:other,tasks:tasks.sort()})
@@ -443,6 +449,7 @@ export function relatedScopes(loc: Location, id: string, data: ReturnType<typeof
 
 export function resolveSelection(loc: Location, id: string, focus?: string) {
   if (focus !== undefined) return {work:id,task:identifier(focus)}
+  checkNames(loc.state)(id)
   if (inventory(loc,undefined,id).some(row=>row.id===id)) return {work:id}
   const ids = workIds(loc)
   // For a task shared by several requirements, verify also checks the other links.
@@ -505,6 +512,7 @@ export function overview(loc: Location,id:string,focus?:string,git=gitState(loc)
 
 export function draft(loc:Location,id:string) {
   if (!existsSync(join(loc.state,'work',identifier(id)+'.json')) || inventory(loc,undefined,id).length) return
+  checkNames(loc.state)(id)
   const work = task(loc,id)
   const {profiles,excludeDirs} = config(loc)
   const files = manifest(loc,excludeDirs)
@@ -517,6 +525,7 @@ export function draft(loc:Location,id:string) {
 
 export function status(loc:Location,git=gitState(loc)) {
   const {projectId,profiles} = config(loc)
+  const check=checkNames(loc.state)
   const dir = join(loc.state,'work')
   const errors:{id:string,path:string,code:string,message:string,exit:number}[]=[]
   function unavailable(id:string,path:string,error:unknown) {
@@ -526,13 +535,15 @@ export function status(loc:Location,git=gitState(loc)) {
     errors.push({id,path:failure.path ?? path,code,message,exit})
   }
   function summary(id:string,started:boolean) {
+    check(id)
     if (!started) {
       const work = task(loc,id)
+      for (const task of work.tasks ?? []) check(task.id)
       validateLinks(work,profiles)
       return {id,goal:work.goal,card:work.card,started:false}
     }
     const {issues,data} = overview(loc,id,undefined,git)
-    return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,claims:data.claims,
+    return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,claims:data.claims,unattributed:data.unattributed,
       handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
   }
   const works = []
@@ -561,10 +572,11 @@ export function publish(loc:Location,path:string,value:unknown) {
 
 export function record(loc: Location, id: string, input: unknown, author='unknown') {
   nonempty(author,'author')
-  const {data,issues,plan,files,tips,journal,base} = inspect(loc,id)
+  const {data,issues,plan,files,tips,journal,base,failures} = inspect(loc,id)
   journal.requireConsistent()
   const transfer = (input as {kind?:unknown} | null)?.kind==='handoff'
   const entry = transfer ? handoffInput(input,plan) : parseEntry(input,plan)
+  if (entry.kind==='manual') manualBefore(entry,failures)
   if (issues.some(e => e.code === 'SCOPE_CHANGED' || e.code === 'SOURCE_CHANGED'))
     throw new Failure(1, 'SCOPE_CHANGED', 'Условия изменены')
   if ('snapshot' in entry && entry.snapshot !== data.snapshot)

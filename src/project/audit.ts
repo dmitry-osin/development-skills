@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assess } from '../core/attempt.js'
+import { missingContribution } from '../core/evidence.js'
 import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData, verdictExit } from '../core/model.js'
 import { inspect, readHistory, relatedScopes, config, manifest, workIds, plainPath, readJson, type Location } from './files.js'
 
@@ -141,6 +142,11 @@ function evaluateScope(loc: Location, owner: string) {
       const other = evaluateOwner(loc,join(owner,'related',link.id))
       if (other.target.id !== link.id || !link.tasks.every(t => other.data.scope.includes(t)))
         main.issues.push(reason('RELATED_SCOPE',link.id,'Решение не охватывает общие задачи'))
+      // The owner may have reviewed a wider scope. Its overall assessment
+      // cannot supply missing evidence for a specific shared task.
+      if (!other.target.task) for (const task of link.tasks)
+        if (other.data.unattributed.includes(task))
+          main.issues.push(missingContribution(link.id+'/'+task))
       for (const issue of other.issues)
         main.issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
       related.push(other)

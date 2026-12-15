@@ -97,6 +97,7 @@ export function listing(d:Diagnosis,data:List) {
     }
     rows.push([w.id,progress(w.summary),state(w.summary,w.issues),context[w.handoff]])
     if (w.parallel) groups.add(w.parallel.id)
+    if (w.unattributed.length) notes.push(w.id+'  Вклад не подтверждён отдельно для '+w.unattributed.join(', '))
     debts+=w.debts.length
     overdue+=w.debts.filter(b=>b.overdue).length
     if (w.issues.length) {
@@ -142,6 +143,7 @@ export function detail(view:Overview,task?:string) {
   }
   if (d.parallel) lines.push('Параллельно  '+d.parallel.peers.join(', ')+'  ·  Изменений соседних работ '+d.parallel.foreign.length)
   if (d.skillChanges.length) lines.push('Обновлено файлов навыков  '+d.skillChanges.length)
+  if (d.unattributed.length) lines.push('Вклад не подтверждён отдельно для '+d.unattributed.join(', '))
   for (const issue of issues.slice(0,8)) lines.push(issue.code+'  '+line(issue.ref)+'  '+line(issue.message))
   if (issues.length>8) lines.push('Ещё причин  '+(issues.length-8))
   for (const debt of d.debts) lines.push('Долг  '+debt.id+(debt.overdue?' (просрочен)':'')+'  '+line(debt.reason))

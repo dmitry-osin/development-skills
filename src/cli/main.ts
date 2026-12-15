@@ -24,14 +24,17 @@ const help = [
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
   '  status [ID]             Сводка или детали. Неполный список — ненулевой код, ошибки в data.errors (--json)',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
+  '    ID работы не может совпадать с ID вложенной задачи. Для проверки без реализации укажите kind=verification в задаче.',
   '  resume ID [--brief]     Сравнить с исходной версией',
   '  parallel ID ID... [--apply PLAN_ID]   Объединить начатые работы для раздельной проверки',
   '  parallel --clear [--apply PLAN_ID]   Вернуть проверку всего дерева',
   '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
   '    Повтор defect/debt вернёт исходный recordId. Другие данные или автор для того же ID — конфликт (код 3).',
+  '    Для ручной регрессии укажите afterFailure с recordId исходного отказа в новой записи manual.',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
   '                         Просмотр или выполнение одной программы',
   '  verify ID [--task T] [--brief]  Только готовность к ревью',
+  '    Для отдельной реализации нужен вклад по карте или проверка до и после. См. data.unattributed.',
   '  audit --done            Диагностика локальных заявлений',
   '  audit --required        Только в независимой установке владельца',
   '  feedback add --input FILE  Замечание об инструменте (- для stdin)',
@@ -207,7 +210,7 @@ async function main() {
       const eol = data.checkoutEol
       const checkoutEol = eol && {lf:eol.lf.length,crlf:eol.crlf.length,
         hint:'Окончания строк отличаются от передачи. Ожидаемые пути см. в resume '+id+' --json, data.checkoutEol'}
-      const short = {id,goal,snapshot,summary,links,checkoutEol,skillChanges:data.skillChanges,parallel:data.parallel,blockers:blockers.map(b=>b.hash),
+      const short = {id,goal,snapshot,summary,links,checkoutEol,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,blockers:blockers.map(b=>b.hash),
         handoff:{status:handoff.status,next:handoff.next},lastCheck,debts}
       const argsSize = (value:unknown)=>Buffer.byteLength(JSON.stringify(value,null,2))
       if (argsSize([short,issues])<12000)
@@ -215,14 +218,14 @@ async function main() {
       const codes = [...new Set(issues.map(i=>i.code))]
       return report(conflict?3:0,'brief',{id,snapshot,summary,links,checkoutEol,truncated:true,
         handoff:handoff.status,blockers:blockers.slice(0,8).map(b=>b.hash),
-        blockerCount:blockers.length,issueCount:issues.length,codes,debtCount:debts.length},
+        blockerCount:blockers.length,issueCount:issues.length,codes,debtCount:debts.length,unattributedCount:data.unattributed.length},
         codes.map(code=>reason(code,id,'См. status '+id)))
     }
     return report(conflict?3:0,conflict?'conflict':'overview',data,issues,
       action==='status' ? ()=>detail({data,issues},selected.task) : undefined)
   }
   const {issues,data} = verify(loc,selected.work,selected.task)
-  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,skillChanges:data.skillChanges,parallel:data.parallel,
+  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,
     outcomes:data.outcomes.map(({key,status,caseResult})=>({key,status,caseStatus:caseResult?.status}))} : data
   return report(verdictExit(issues),issues.length?'blocked':'ready_for_review',result,issues)
 }

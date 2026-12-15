@@ -161,8 +161,9 @@ export function parseWork(value: unknown) {
   const w = object(value, ['schemaVersion','id','goal','paths','criteria'], 'Задание', ['tasks','source','risks','card','feature','questions','fileMap','adr'])
   const paths = unique(list(w.paths,'paths').map(relativePath))
   const tasks = 'tasks' in w ? list(w.tasks,'tasks').map(value => {
-    const t = object(value,['id'],'Задача',['dependsOn'])
-    return {id: identifier(t.id), ...('dependsOn' in t ?
+    const t = object(value,['id'],'Задача',['dependsOn','kind'])
+    requireData(!('kind' in t) || t.kind==='verification','Допустимый вид задачи — verification')
+    return {id: identifier(t.id), ...('kind' in t ? {kind:'verification' as const} : {}), ...('dependsOn' in t ?
       {dependsOn: unique(list(t.dependsOn,'dependsOn',true).map(identifier))} : {})}
   }) : undefined
   const source = 'source' in w ? object(w.source,['path'],'Источник',['section','imported']) : undefined
@@ -171,6 +172,7 @@ export function parseWork(value: unknown) {
     'Некорректная связь импорта')
   const used = new Set<string>()
   const types = new Map<string,string>()
+  const spellings = new Map<string,string>()
   const criteria = list(w.criteria,'criteria').map(item => {
     const c = object(item,['id','expected','checks'],'Критерий')
     const checks = list(c.checks,'checks').map(v => parseCheck(v,!!tasks))
@@ -182,6 +184,12 @@ export function parseWork(value: unknown) {
       const key = ch.profile + '/' + ch.check
       requireData(!types.has(key) || types.get(key) === ch.type, 'Несовместимые типы проверки')
       types.set(key,ch.type)
+      if (ch.case) {
+        const name=key+'/'+ch.case.toUpperCase()
+        const prior=spellings.get(name)
+        requireData(!prior || prior===ch.case,'Разный регистр случаев '+key+': '+prior+' и '+ch.case)
+        spellings.set(name,ch.case)
+      }
     }
     return {id:identifier(c.id), expected:nonempty(c.expected,'expected'), checks}
   })
@@ -334,11 +342,13 @@ export function parseEntry(value: unknown, work: Work) {
     return {kind,snapshot:hashField(row.snapshot),item} as const
   }
   if (kind === 'manual') {
-    const item = object(value, ['kind','snapshot','observation'], 'Запись')
+    const item = object(value, ['kind','snapshot','observation'], 'Запись',['afterFailure'])
     const observation = parseObservation(item.observation)
     requireData(obligations(work).some(o => o.type === 'manual' && o.criterion === observation.criterion &&
       o.key === (observation.key ?? observation.criterion)), 'Неизвестная ручная проверка')
-    return {kind, snapshot:hashField(item.snapshot), observation} as const
+    requireData(!('afterFailure' in item) || observation.status==='passed','Связь с отказом допустима только для успеха')
+    return {kind, snapshot:hashField(item.snapshot), observation,
+      ...('afterFailure' in item ? {afterFailure:identifier(item.afterFailure)} : {})} as const
   }
   const task = identifier((value as {task?:unknown} | null)?.task)
   requireData((work.tasks ?? [work]).some(t => t.id === task),'Неизвестная задача')

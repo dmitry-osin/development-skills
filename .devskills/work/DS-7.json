@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "DS-7",
+  "goal": "S2 по docs/plan.md. Устранить D7, D9, D3 и D2, сохранить D10 и D11 и независимую область приёмки. Не переписывать старые данные и проекты пользователей.",
+  "paths": [
+    "src/core/model.ts", "src/core/check.ts", "src/core/evidence.ts", "src/core/attempt.ts",
+    "src/project/files.ts", "src/project/audit.ts", "src/project/run.ts", "src/project/selection.ts",
+    "src/cli/main.ts", "src/cli/display.ts", "tests/scope.test.mjs", "tests/graph.test.mjs",
+    "tests/runs.test.mjs", "tests/scenarios.test.mjs", "tests/parallel.test.mjs", "tests/extensions.test.mjs",
+    "tests/continue.test.mjs", "tests/display.test.mjs", "tests/ezmd.test.mjs", "tests/save.mjs",
+    "examples/SAVE-01.json", "docs/contracts.md", "docs/phase-02.md", "README.md", "CHANGELOG.md",
+    "package.json", "package-lock.json"
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "D7 и D9. Неоднозначные имена работ, задач и случаев выявлены до старта. Для старых коллизий нет произвольного выбора. Допустимые общие задачи и случаи сохранены.",
+      "checks": [{"type":"manual","procedure":"Сопоставить rc.8 и кандидата. Проверить порядок создания, регистр, черновик, слияние, зависимости, две явные связи, несовместимые случаи одной команды и независимые команды."}]
+    },
+    {
+      "id": "AC-2",
+      "expected": "D3. Чужая правка и правка одного предшественника не дают готовности реализации. Для общего пути или без карты нужен проверяемый вклад при сдаче части. Проверочная задача согласуется до старта.",
+      "checks": [{"type":"manual","procedure":"Проверить отдельные и общие файлы, отсутствие карты, целую работу, проверку до и после, D10 и D11, заявление done и локальную имитацию решения владельца."}]
+    },
+    {
+      "id": "AC-3",
+      "expected": "D2. Возврат к знакомому результату не засчитывает прежнюю регрессию. Нужна связь с отказом и последующая успешная проверка. Снятие блокировки оставлено владельцу.",
+      "checks": [{"type":"manual","procedure":"На ручном и автоматическом сценариях проверить B → A → B, повтор доставки, отсутствие нужной связи, успешный повтор, сохранение блокировки и прежней истории."}]
+    },
+    {
+      "id": "AC-4",
+      "expected": "Проведено критическое ревью, скорректирована документация и выполнены штатные локальные проверки.",
+      "checks": [{"type":"manual","procedure":"Сверить CLI и JSON с контрактами, проверить npm test, check:p0 и git diff --check. Записать результаты, границы проверки и следующий этап."}]
+    }
+  ]
+}

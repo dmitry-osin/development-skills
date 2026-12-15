@@ -17,6 +17,7 @@ test('ezMD: nested build outputs and pnpm links are excluded explicitly and cons
   assert.equal(f.view().data.snapshot,before)
   save(f.projectFile,{...project,excludeDirs:['target','web/node_modules']})
   assert.equal(f.view().data.snapshot,before)
+  assert.equal((await f.check()).status,'failed')
   f.fix()
   assert.equal((await f.check()).status,'passed')
   f.add({kind:'claim',status:'done',task:'TASK-17'})

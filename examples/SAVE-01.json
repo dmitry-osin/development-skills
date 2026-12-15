@@ -18,6 +18,7 @@
     },
     {
       "id": "TASK-18",
+      "kind": "verification",
       "dependsOn": [
         "TASK-17"
       ]

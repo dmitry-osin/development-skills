@@ -14,6 +14,8 @@ const body = [
   "const emit=()=>writeFileSync(file,JSON.stringify(report),{flag:'wx'})"
 ].join('\n')+'\n'
 const task='TASK-17'
+const mappedSave=()=>({...sample(),fileMap:[{path:'src/save.mjs',owner:'editor',dependsOn:[],
+  criterion:'AC-1',kind:'existing'}]})
 
 test('AT-12: CLI preview, argv, stale approval, passed attempt cannot be supplied via record',t=>{
   const f=setup(t)
@@ -55,7 +57,7 @@ test('AT-12/14: only exact cases and successful termination count',async t=>{
 })
 
 test('AT-12: a successful build never satisfies a separate named case',async t=>{
-  const w=sample(),p=config()
+  const w=mappedSave(),p=config()
   w.criteria[0].checks.push({task,type:'command',profile:'local',check:'build'})
   p.profiles[0].checks.push({id:'build',program:'node',args:['--check','src/save.mjs'],timeoutSeconds:10})
   const f=setup(t,w,p)
@@ -84,7 +86,7 @@ test('AT-14: skip, unavailable environment, cancellation, timeout, crash and uns
   assert.equal(crash.status,process.platform==='win32' && crash.exitCode===1?'failed':'crashed')
 
   const sentinel=join(g.owner,'fail')
-  const h=setup(t,sample(),config(),body+'if(existsSync('+JSON.stringify(sentinel)+"))row.status='failed';emit()")
+  const h=setup(t,mappedSave(),config(),body+'if(existsSync('+JSON.stringify(sentinel)+"))row.status='failed';emit()")
   h.fix()
   assert.equal((await h.check()).status,'passed')
   writeFileSync(sentinel,'fail')
@@ -141,6 +143,7 @@ test('AT-16: linked failing case, debt, regression, owner resolution and disappe
 
 test('AT-18/27: copied attempt, late failure, lost run and revocation invalidate approval',async t=>{
   const f=setup(t)
+  assert.equal((await f.check()).status,'failed')
   f.fix()
   const local=await f.check()
   const file=join(f.runs,'000001.json')
@@ -160,14 +163,14 @@ test('AT-18/27: copied attempt, late failure, lost run and revocation invalidate
   assert.ok(f.codes().includes('RUN_CONFLICT'))
   f.decide(task,{decision:'revoked'})
   assert.throws(f.gate,{code:'NOT_APPROVED'})
-  save(join(f.loc.state,'runs',id,'000003.json'),local)
+  save(join(f.loc.state,'runs',id,'000004.json'),local)
   assert.throws(f.view,{code:'RUN_CONFLICT'})
 })
 
 test('AT-15: without explicit guards any change to check inputs needs a snapshot-specific assessment',async t=>{
   const p=config()
   delete p.profiles[0].guards
-  const f=setup(t,sample(),p)
+  const f=setup(t,mappedSave(),p)
   f.fix()
   await f.check()
   await f.repeat(task)
@@ -189,6 +192,7 @@ test('AT-14/15: mandatory missing artifact, scoped finding and unrelated task',a
   delete p.profiles[1].os
   delete p.profiles[1].arch
   const f=setup(t,w,p)
+  assert.equal((await f.check()).status,'failed')
   f.fix()
   await f.check()
   f.observe()

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "fd7918e4880fa0e241ccb4bc6319b16d892b1b8bec5b96c238d319b77b237392",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-7",
+  "time": "2026-12-15T02:42:05.311Z",
+  "author": "Codex",
+  "snapshot": "5605151c93cffcdf64f37be5556503eae012cad46944f59efb31049efecfd47b",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "5605151c93cffcdf64f37be5556503eae012cad46944f59efb31049efecfd47b",
+    "observation": {
+      "criterion": "AC-4",
+      "status": "passed",
+      "observed": "Саморевью S2, справка и контракты сверены. npm test 122/122, в том числе 14 новых тестов, git diff --check без ошибок. Локальный npm run check:p0, Windows x64, Node v26.14.0, rc.9 SHA-256 7d95934ea8c7531181fa3a7ef468abf7311513bc1fb981c8705fc6b76a26b71c, 120 файлов, 122 теста, 8 проверок пилота. В C и D имитация с полными данными дала 0, без повтора 1 с REPEAT_REQUIRED и RUN_CONFLICT. Локальный отчёт artifacts/p0-0hLa2U/report.json. Без живых клиентов и независимой приёмки."
+    }
+  }
+}

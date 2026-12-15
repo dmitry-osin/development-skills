@@ -1,8 +1,9 @@
 import { assess, type Attempt } from './attempt.js'
+import { contribution, failedBefore, manualBefore, manualKey, type Failures } from './evidence.js'
 import type { Partition } from './parallel.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.8'
+export const version = '0.2.0-rc.9'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -21,11 +22,12 @@ export function compatible(p: Profile) {
     (!p.arch || p.arch === process.arch)
 }
 
-export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], profiles: Profile[],
+export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], failures:Failures, profiles: Profile[],
     programs: Programs, attempts: Attempt[], focus?: string, sourceHash?:string, part?:Partition, managed: string[] = []) {
   const issues: Reason[] = []
   const baseline = digest(base)
-  const snapshot = digest([baseline,work,profiles,part?.files ?? files,programs,environment,...(part?[part.id]:[])])
+  const snapshotOf=(tree:Manifest)=>digest([baseline,work,profiles,tree,programs,environment,...(part?[part.id]:[])])
+  const snapshot = snapshotOf(part?.files ?? files)
   const allChanges = changes(base.files, files)
   // Keep the full manifest in the snapshot and every change in the audit.
   // Only a verified replacement of an existing copy gets separate attribution.
@@ -38,7 +40,9 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const profileChanged = digest(base.profiles ?? []) !== digest(profiles)
   if (digest(plan) !== digest(work) || profileChanged)
     issues.push(reason('SCOPE_CHANGED',work.id,'Условия или профили изменились после начала работы'))
-  if (!diff.some(d => d.path !== plan.source?.path && plan.paths.some(p=>d.path===p || d.path.startsWith(p+'/'))))
+  const changed=diff.map(d=>d.path).filter(path=>path!==plan.source?.path &&
+    plan.paths.some(p=>path===p || path.startsWith(p+'/')))
+  if (!changed.length && (!focus || !plan.tasks?.every(t=>!paths.has(t.id) || t.kind==='verification')))
     issues.push(reason('NO_CHANGE', work.id, 'Нет собственных изменений в пределах работы'))
   for (const {path} of diff) {
     if (!plan.paths.some(p => path === p || path.startsWith(p + '/')))
@@ -72,14 +76,20 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
         issues.push(reason('MISSING_DEPENDENCY',path,'Файл нужен для ' + f.path))
     }
   }
+  const recovered=new Map<string,string[]>()
   const outcomes = links.map(o => {
     const ref = o.key
     const path = paths.get(o.task)!.join(' → ')
     const problem = (code:string, text:string) => issues.push(reason(code,ref,path + ' — ' + text))
     const profile = profiles.find(p => p.id === o.profile)
-    const observations = entries.filter(e => e.kind === 'manual')
-      .filter(e => (e.observation.key ?? e.observation.criterion) === o.key)
-    const current = observations.filter(e => e.snapshot === snapshot).map(e => e.observation)
+    const observations = entries.filter(e => e.kind === 'manual').filter(e=>manualKey(e)===o.key)
+    const rows = observations.filter(e => e.snapshot === snapshot)
+    const linked=rows.filter(e=>e.afterFailure)
+    // One fresh regression may supersede a prior pass on identical bytes.
+    // Never discard a failure or conceal multiple competing observations.
+    const fresh=linked.length===1 && (rows.length===1 ||
+      (rows.length===2 && rows.every(e=>e.observation.status==='passed')))
+    const current=(fresh?linked:rows).map(e=>e.observation)
     const history = attempts.filter(a => a.profile === o.profile && a.check === o.check)
     const latest = history.at(-1)
     const reported = o.case ? latest?.report?.cases.find(c=>c.id===o.case) : undefined
@@ -111,6 +121,10 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
       status = 'error'
       problem('MISSING_ARTIFACT','Недоступен обязательный артефакт')
     } else status = 'passed'
+    if(status==='passed') {
+      if(o.type!=='manual') recovered.set(o.key,failedBefore(o,history))
+      else if(fresh) recovered.set(o.key,[manualBefore(linked[0],failures)!])
+    }
     return {...o,id:o.criterion,status,path,observations:current,runId:latest?.runId,
       ...(reported && status!=='stale' && profile && compatible(profile) ? {caseResult:reported} : {})}
   })
@@ -124,14 +138,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
       const hash = digest(e)
       blockers.push({hash,entry:e})
       if (e.kind === 'defect') {
-        const link = links.find(o => o.key === e.key)!
-        const failed = link.type === 'manual'
-          ? entries.some(row => row.kind === 'manual' && row.snapshot === e.before &&
-              (row.observation.key ?? row.observation.criterion) === e.key && row.observation.status === 'failed')
-          : attempts.some(a => a.snapshot === e.before && a.profile === link.profile && a.check === link.check &&
-              a.status === 'failed' && (link.case ? a.report?.cases.some(c => c.id === link.case &&
-                c.status === 'failed') : a.exitCode !== null && a.exitCode !== 0))
-        if (!failed || e.before === snapshot || !outcomes.some(o => o.key === e.key && o.status === 'passed'))
+        if (!recovered.get(e.key)?.includes(e.before))
           issues.push(reason('REGRESSION_REQUIRED',ref,e.id + ' — нужны воспроизведение до и успех после правки'))
       }
       issues.push(reason('BLOCKER',hash,ref + ' — ' + (e.kind === 'blocker' ? e.text :
@@ -146,13 +153,19 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const guards = profiles.flatMap(p => [...(p.guards ?? (p.checks ? p.inputs : [])),
     ...(p.checks ?? []).flatMap(c => [c.program,...c.args].map(a => p.cwd === '.' ? a : p.cwd + '/' + a))])
   const changedChecks = diff.filter(({path}) => guards.some(g => g === path || path.startsWith(g + '/')))
+  const proven=new Set<string>()
+  if (recovered.size && plan.tasks && !changedChecks.length) {
+    const original=snapshotOf(base.files)
+    for (const [key,failed] of recovered) if(failed.includes(original)) proven.add(key)
+  }
+  const unattributed=contribution(plan,scope,!!focus,changed,proven,issues)
   const evidence = entries.filter(e => e.kind !== 'note' && (e.kind !== 'claim' || e.status === 'cancelled'))
   const scoped = evidence.filter(e=>e.kind!=='question' || relevant(e.item.criterion))
   const review = digest([snapshot,scope,scoped,attempts])
   const workReview = focus ? digest([snapshot,(plan.tasks ?? [plan]).map(t=>t.id).sort(),evidence,attempts]) : review
   return {issues,workReview,data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
     revision:digest(plan),feature:plan.feature,questions,fileMap:plan.fileMap,adr:plan.adr,
-    paths:plan.paths,card:plan.card,sourceHash,diff:allChanges,skillChanges,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,
+    paths:plan.paths,card:plan.card,sourceHash,diff:allChanges,skillChanges,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,unattributed,
     parallel:part && {id:part.id,peers:part.peers,foreign:part.foreign},
     changedChecks,checkReview:digest([snapshot,changedChecks]),risks:plan.risks ?? [],tasks:plan.tasks,source:plan.source}}
 }

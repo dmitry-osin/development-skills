@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "7e694deb340919e3ce7ec5df2a13299cf3fd786ed918137cf36c4bf9007ea84f",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-7",
+  "time": "2026-12-15T02:42:05.174Z",
+  "author": "Codex",
+  "snapshot": "5605151c93cffcdf64f37be5556503eae012cad46944f59efb31049efecfd47b",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "5605151c93cffcdf64f37be5556503eae012cad46944f59efb31049efecfd47b",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "На rc.8 старый ручной успех B после отказа A оставлял только BLOCKER. На rc.9 возврат к B и повтор старой записи сохраняют REGRESSION_REQUIRED даже при имитации снятия блокировки. После нового manual с afterFailure остаётся BLOCKER до решения владельца. Проверены повтор доставки, другая проверка, совпавший снимок и сохранённая история. Для команды B → A → B уже требовал повторного запуска на rc.8. На rc.9 проверены порядок попыток, новый runId и невозможность подмены падением другого случая."
+    }
+  }
+}
