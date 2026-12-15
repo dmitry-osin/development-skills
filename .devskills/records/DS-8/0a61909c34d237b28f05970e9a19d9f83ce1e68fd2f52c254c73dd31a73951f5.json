@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "0a61909c34d237b28f05970e9a19d9f83ce1e68fd2f52c254c73dd31a73951f5",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-8",
+  "time": "2026-12-15T03:12:35.060Z",
+  "author": "Codex",
+  "snapshot": "4a1648bbb8eeb13ee6f95191dfa86c738fdf5a53bbfbd5ef438c5de221ebb47f",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "4a1648bbb8eeb13ee6f95191dfa86c738fdf5a53bbfbd5ef438c5de221ebb47f",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "Саморевью S3, справка, контракты и коды CLI сверены. 35/35 в целевом прогоне, npm test 142/142, включая 20 новых сценариев, git diff --check без ошибок. Локальный npm run check:p0 на Windows x64, Node v26.14.0, rc.10 SHA-256 8c0f1c25c5e99fb78a8fa95b069f2c2481d8dbd4d5398e42657ac311dd15e860, 121 файл, 142 теста, 8 проверок пилота. В C и D имитация с полными данными дала 0, без повтора 1 с REPEAT_REQUIRED и RUN_CONFLICT. Локальный отчёт artifacts/p0-pNqO0Q/report.json. Без живых клиентов и независимой приёмки."
+    }
+  }
+}

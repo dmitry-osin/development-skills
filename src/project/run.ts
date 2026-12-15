@@ -63,8 +63,18 @@ async function execute(root:string, cmd:Programs[string], ids:string[], runId:st
   }
 }
 
+// Keep the process outcome even if an input can no longer be read or validated.
+function checkInputs(result:Result, changed:()=>boolean):Result {
+  try {
+    return changed() ? {...result,status:'error',detail:'CHANGED_DURING_RUN'} : result
+  } catch (error) {
+    const detail=error instanceof Failure ? error.message : 'Не удалось сверить входы после запуска'
+    return {...result,status:'error',detail}
+  }
+}
+
 // External or parallel runs use a fresh copy of the exact selected inputs.
-async function executeCopy(loc:Location,files:Manifest,cmd:Programs[string],ids:string[],runId:string) {
+async function executeCopy(loc:Location,files:Manifest,excludeDirs:string[],cmd:Programs[string],ids:string[],runId:string) {
   const parent = realpathSync.native(loc.external ? loc.state : tmpdir())
   const root = mkdtempSync(join(parent,'run-copy-'))
   const copy = {...loc,root}
@@ -76,11 +86,12 @@ async function executeCopy(loc:Location,files:Manifest,cmd:Programs[string],ids:
       mkdirSync(dirname(out),{recursive:true})
       copyFileSync(file,out,constants.COPYFILE_EXCL)
     }
-    const before = digest(files)
-    requireData(digest(manifest(copy))===before,'Не удалось подготовить копию')
-    const result = await execute(root,cmd,ids,runId)
-    if (digest(manifest(copy))!==before)
-      return {...result,status:'error' as const,detail:'CHANGED_DURING_RUN'}
+    const expected = digest(files)
+    const matches = () => digest(manifest(copy,excludeDirs))===expected
+    requireData(matches(),'Не удалось подготовить копию')
+    const result = checkInputs(await execute(root,cmd,ids,runId),()=>!matches())
+    if (excludeDirs.length && result.status==='failed' && !result.report)
+      return {...result,detail:result.detail+' — Проверьте зависимости в копии. Исключённые каталоги не копируются.'}
     return result
   } finally {
     plainPath(root)
@@ -92,7 +103,8 @@ async function executeCopy(loc:Location,files:Manifest,cmd:Programs[string],ids:
 export async function runCheck(loc: Location,id:string,options:Options) {
   const profile = identifier(options.profile)
   const check = identifier(options.check)
-  const {plan,data,issues,runFiles,files,journal} = inspect(loc,id,options.task)
+  const {plan,data,issues,runFiles,files,journal,base} = inspect(loc,id,options.task)
+  const excludeDirs=base.excludeDirs ?? []
   journal.requireConsistent()
   if (issues.some(i=>i.code==='HANDOFF_CONFLICT'))
     throw new Failure(3,'HANDOFF_CONFLICT','Сначала сверьте продолжения')
@@ -107,7 +119,7 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   const isolated=loc.external || !!data.parallel
   if (options.repeat && data.parallel?.foreign.length)
     throw new Failure(1,'PARALLEL_DELIVERY','Повтор требует копии без изменений соседних работ')
-  const preview = {mode,work:id,scope:data.scope,profile,check,root:loc.root,state:loc.state,
+  const preview = {mode,work:id,scope:data.scope,profile,check,root:loc.root,state:loc.state,excludeDirs,
     executionRoot:isolated ? join(loc.external ? loc.state : tmpdir(),'run-copy-*') : loc.root,parallel:data.parallel?.id,
     executable:cmd.program === 'node' ? process.execPath : resolve(loc.root,cmd.cwd,cmd.program),
     command:cmd,cases:ids,snapshot:data.snapshot,environment:data.environment,review:data.review,
@@ -124,7 +136,7 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   const changed = () => {
     const {data:now,issues}=current()
     return issues.some(i=>i.code==='SKILL_MISMATCH' || i.code==='RECORD_CONFLICT') ||
-      now.review!==data.review || (options.repeat && now.parallel?.foreign.length)
+      now.review!==data.review || !!(options.repeat && now.parallel?.foreign.length)
   }
   try {
     if (changed() || digest(readHistory(dir,plan,!!options.repeat,true)) !== preview.history)
@@ -138,10 +150,9 @@ export async function runCheck(loc: Location,id:string,options:Options) {
   try {
     result = !compatible(data.profiles.find(p => p.id === profile)!) || !cmd.binary
       ? {status:'unavailable',detail:'Нет программы или совместимого стенда',exitCode:null}
-      : isolated ? await executeCopy(loc,options.repeat ? files : runFiles,cmd,ids,runId)
+      : isolated ? await executeCopy(loc,options.repeat ? files : runFiles,excludeDirs,cmd,ids,runId)
       : await execute(loc.root,cmd,ids,runId)
-    if (changed())
-      result = {...result,status:'error',detail:'CHANGED_DURING_RUN'}
+    result = checkInputs(result,changed)
   } catch {
     result = {status:'error',detail:'Не удалось запустить программу или сверить входы',exitCode:null}
   }

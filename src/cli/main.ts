@@ -32,7 +32,7 @@ const help = [
   '    Повтор defect/debt вернёт исходный recordId. Другие данные или автор для того же ID — конфликт (код 3).',
   '    Для ручной регрессии укажите afterFailure с recordId исходного отказа в новой записи manual.',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
-  '                         Просмотр или выполнение одной программы',
+  '                         Просмотр или выполнение одной программы. Сверьте executionRoot и excludeDirs.',
   '  verify ID [--task T] [--brief]  Только готовность к ревью',
   '    Для отдельной реализации нужен вклад по карте или проверка до и после. См. data.unattributed.',
   '  audit --done            Диагностика локальных заявлений',

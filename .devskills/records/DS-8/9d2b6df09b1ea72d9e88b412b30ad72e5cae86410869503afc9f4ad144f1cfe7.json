@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "9d2b6df09b1ea72d9e88b412b30ad72e5cae86410869503afc9f4ad144f1cfe7",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-8",
+  "time": "2026-12-15T03:12:34.913Z",
+  "author": "Codex",
+  "snapshot": "4a1648bbb8eeb13ee6f95191dfa86c738fdf5a53bbfbd5ef438c5de221ebb47f",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "4a1648bbb8eeb13ee6f95191dfa86c738fdf5a53bbfbd5ef438c5de221ebb47f",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "На всех трёх стендах изменения source.txt и build-sibling.txt при разрешённом выходе дали CHANGED_DURING_RUN даже при коде процесса 0. Прежняя база без excludeDirs не изменилась и по-прежнему отклоняет build. В обеих копиях отклонён результат при одновременной правке оригинала. Библиотека из cache/vendor доступна только в обычном режиме, в копиях код 42 и одна неуспешная попытка без запуска в оригинале. Проверены обычные и повторные попытки, выбор путей соседей и отсутствие изменений исходных файлов в тестах с копиями."
+    }
+  }
+}

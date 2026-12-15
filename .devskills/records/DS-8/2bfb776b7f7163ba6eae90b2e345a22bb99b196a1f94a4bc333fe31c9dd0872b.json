@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "2bfb776b7f7163ba6eae90b2e345a22bb99b196a1f94a4bc333fe31c9dd0872b",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-8",
+  "time": "2026-12-15T03:12:34.778Z",
+  "author": "Codex",
+  "snapshot": "4a1648bbb8eeb13ee6f95191dfa86c738fdf5a53bbfbd5ef438c5de221ebb47f",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "4a1648bbb8eeb13ee6f95191dfa86c738fdf5a53bbfbd5ef438c5de221ebb47f",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "До правки на 5ba1935 rc.9 D12 воспроизведён исходной диагностикой и отдельной матрицей CLI. Обычная сборка прошла, внешняя и parallel ошибочно вернули CHANGED_DURING_RUN и код CLI 3 при записи build/result.txt. На rc.10 во всех трёх режимах выход разрешён, verify --brief возвращает 0, снимок входов прежний, повтор проходит и сохраняет ссылку на ревью. Внешняя копия и parallel не оставили выход в исходном проекте. Сценарий из аудита повторён с версией и ожидаемым результатом для кандидата в памяти."
+    }
+  }
+}
