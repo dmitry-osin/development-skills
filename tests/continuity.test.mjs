@@ -177,11 +177,65 @@ test('S4 D15: diamond includes one leaf per work even with identical keys and ov
   const v=call(f,'verify','ROOT')
   assert.equal(v.data.summary.total,8)
   assert.equal(v.data.outcomes.filter(o=>o.task==='LEAF').length,2)
+  for (const leaf of v.data.outcomes.filter(o=>o.task==='LEAF'))
+    assert.match(leaf.path,/^ROOT → (LEFT|RIGHT) → LEAF$/)
   assert.ok(!v.data.outcomes.some(o=>o.task==='EXTRA'))
   assert.equal(v.reasons.filter(i=>i.code==='MISSING_OBSERVATION').length,8)
   const d=call(f,'audit','--done')
   assert.equal(d.data.summary.total,8)
   assert.deepEqual(d.data.claims.map(c=>c.summary.total).sort(),[2,8])
+})
+
+test('S5 D14: a draft with an invalid source section cannot look valid in the list',t=>{
+  const f=fixture(t)
+  const draft={...work,id:'DRAFT',source:{path:'README.md',section:'missing'}}
+  put(f,draft)
+  const row=call(f,'status',draft.id)
+  assert.equal(row.exit,2)
+  const list=call(f,'status')
+  assert.equal(list.exit,row.exit)
+  assert.equal(list.data.incomplete,true)
+  assert.equal(list.data.errors[0].message,row.reasons[0].message)
+  assert.deepEqual(list.data.works.map(w=>w.id),[id])
+  const legacy=join(f.root,'legacy.md')
+  fs.writeFileSync(legacy,Buffer.from([35,32,0xc0,0xff]))
+  put(f,{...draft,source:{path:'legacy.md',section:'ТЗ'}})
+  const invalid=call(f,'status')
+  assert.equal(invalid.exit,2)
+  assert.equal(invalid.result,'incomplete')
+  assert.equal(invalid.data.errors[0].path,legacy)
+  assert.match(invalid.data.errors[0].message,/UTF-8/)
+  assert.deepEqual(invalid.data.works.map(w=>w.id),[id])
+  assert.equal(call(f,'status',draft.id).exit,2)
+  const text=spawnSync(process.execPath,[cli,...f.args,'status'],{encoding:'utf8'})
+  assert.equal(text.status,2)
+  for (const s of [id,draft.id,'UTF-8',legacy]) assert.ok(text.stdout.includes(s))
+  draft.source.section='Инструкция'
+  put(f,draft)
+  assert.equal(call(f,'status').exit,0)
+})
+
+test('S5 D13: list shares program hashes and the selected Markdown section across linked works',t=>{
+  const f=shared(t)
+  const reads=new Map()
+  const source=join(f.root,'docs','save.md')
+  const read=fs.readFileSync
+  fs.readFileSync=function(file,...args){
+    if(file===source || file===process.execPath) reads.set(file,(reads.get(file) ?? 0)+1)
+    return read(file,...args)
+  }
+  syncBuiltinESMExports()
+  try {
+    for (const changed of [false,true]) {
+      if (changed) fs.appendFileSync(source,'\nNew paragraph\n')
+      reads.clear()
+      const list=status(f.loc,{available:false})
+      assert.equal(list.works.length,2)
+      for (const row of list.works)
+        assert.equal(row.issues.some(i=>i.code==='SOURCE_CHANGED'),changed)
+      assert.deepEqual([reads.get(process.execPath),reads.get(source)],[1,2])
+    }
+  } finally {fs.readFileSync=read;syncBuiltinESMExports()}
 })
 
 test('S4 D13: one common read per list, fresh next call, independent owner reads',t=>{

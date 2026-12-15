@@ -82,6 +82,10 @@ for (const [format,key,section] of [
   const file = join(f.root,spec.source)
   const text = '~~~md\n'+section+'\n~~~\n'+section
   const sync = (apply,body=spec)=>run([...f.args,'import','--input','-',...(apply?['--apply',apply]:[])],body)
+  writeFileSync(file,Buffer.from([0xc0,0xff]))
+  const invalid=sync()
+  assert.equal(invalid.exit,2)
+  assert.match(invalid.reasons[0].message,/UTF-8/)
   writeFileSync(file,text)
   const preview = sync()
   assert.equal(preview.result,'preview')

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "3713f1c77ac8a1ad04b2f3b932ce798d63a29a5c60abcb529f50235c61142512",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-10",
+  "time": "2026-12-15T04:13:16.375Z",
+  "author": "Codex",
+  "snapshot": "974149c68b6898d1d7b5afebf58e61f0114c9330defe002835e8506b3142dea9",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "974149c68b6898d1d7b5afebf58e61f0114c9330defe002835e8506b3142dea9",
+    "observation": {
+      "criterion": "AC-4",
+      "status": "passed",
+      "observed": "D10. В FIX-1 без изменения NO_CHANGE (1), без заявлений EMPTY_SCOPE (1), вне стенда F NO_AUTHORITY (3). На тестовых данных корректная правка принята, последующая правка дала STALE_DECISION. D11. Подтверждена проверочная задача без своей правки. Родитель оставался заблокирован до второго наблюдения и нового решения в имитации. Проверена граница частичного решения."
+    }
+  }
+}

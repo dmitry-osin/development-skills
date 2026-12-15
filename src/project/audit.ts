@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { assess } from '../core/attempt.js'
 import { missingContribution } from '../core/evidence.js'
 import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData, verdictExit } from '../core/model.js'
-import { inspect, readHistory, relatedScopes, config, manifest, workIds, plainPath, readJson, totals, verify, type Location } from './files.js'
+import { inspect, readHistory, relatedScopes, projectRead, workIds, plainPath, readJson, totals, verify, type Location } from './files.js'
 
 // This is a deployment prerequisite, not a way to infer an OS identity.
 // Neither the working copy nor process arguments select the owner's policy.
@@ -176,13 +176,13 @@ export function diagnose(loc: Location) {
   // A single diagnostic invocation shares one tree and one set of parsed bases.
   // Never reuse them in the two independent reads of the required audit.
   const ids = workIds(loc)
-  const files = ids.length ? manifest(loc,config(loc).excludeDirs) : []
-  const all = new Map(ids.map(id=>[id,inspect(loc,id,undefined,false,files)]))
+  const view = projectRead(loc)
+  const all = new Map(ids.map(id=>[id,inspect(loc,id,undefined,false,view)]))
   const bases = new Map([...all].map(([id,row])=>[id,row.base]))
   const rows=[]
   for (const [id,{data}] of all) {
     for (const task of new Set(data.claims.map(c => c.task))) {
-      const check = verify(loc,id,task,false,files,bases)
+      const check = verify(loc,id,task,false,view,bases)
       issues.push(...check.issues)
       rows.push(...check.data.outcomes)
       claims.push({work:id,task,summary:check.data.summary,byWork:check.data.byWork,parallel:check.data.parallel})

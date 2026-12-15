@@ -27,7 +27,7 @@ function project(t,mode,body,excludeDirs=['build']) {
       checks:[{id:'build',program:'node',args:['probe.mjs'],timeoutSeconds:10}]}]})
   save(state('work',id+'.json'),{...work,id,paths:['source.txt'],tasks:[{id:'T1'}],
     criteria:[{id:'AC-1',expected:'Build completes',checks:[{type:'command',task:'T1',...options}]}]})
-  start(loc,id)
+  const {baseline}=start(loc,id)
   if(mode==='parallel') {
     save(state('work','PEER.json'),{...work,id:'PEER',paths:['peer.txt']})
     start(loc,'PEER')
@@ -41,7 +41,7 @@ function project(t,mode,body,excludeDirs=['build']) {
     const {planId}=await runCheck(loc,id,args)
     return runCheck(loc,id,{...args,apply:planId})
   }
-  return {...f,path,state,call,view,execute}
+  return {...f,path,state,call,view,execute,baseline}
 }
 function checkCopy(f,original) {
   // Include excluded outputs in this comparison to catch writes to the original.
@@ -54,6 +54,7 @@ for(const mode of modes) {
   test('S3 D12 '+mode+': excluded output passes via CLI, stays current and permits a repeat',async t=>{
     const f=project(t,mode,output)
     const original=manifest(f.loc)
+    assert.equal(f.call('resume',id).data.baseline,f.baseline)
     const preview=f.call(...args)
     assert.equal(preview.exit,0)
     assert.deepEqual(preview.data.excludeDirs,['build'])

@@ -95,7 +95,7 @@ function parseCheck(value: unknown, multi: boolean): Check {
 
 export type Task = {id: string, dependsOn?: string[]}
 
-export function closure(tasks: Task[], focus?: string|string[]) {
+export function closure(tasks: Task[], focus?: string|Map<string,string[]>) {
   const all = new Map(tasks.map(t => [t.id, t]))
   const paths = new Map<string,string[]>()
   function visit(id: string, path: string[]) {
@@ -107,8 +107,11 @@ export function closure(tasks: Task[], focus?: string|string[]) {
     for (const dep of task.dependsOn ?? []) visit(dep,next)
     paths.set(id,next)
   }
-  const roots=focus===undefined ? all.keys() : typeof focus==='string' ? [focus] : focus
-  for (const id of roots) visit(id,[])
+  if (focus instanceof Map) {
+    // Keep the path from the selected root, even if only its dependency
+    // occurs in this requirement. Still validate that requirement's graph.
+    for (const [id,path] of focus) visit(id,path.slice(0,-1))
+  } else for (const id of focus===undefined ? all.keys() : [focus]) visit(id,[])
   requireData(paths.size,'Нет задач в области проверки')
   return paths
 }

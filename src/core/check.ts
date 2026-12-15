@@ -3,7 +3,7 @@ import { contribution, failedBefore, manualBefore, manualKey, type Failures } fr
 import type { Partition } from './parallel.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.11'
+export const version = '0.2.0-rc.12'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -29,7 +29,7 @@ export function summarize(outcomes:{status:string}[]) {
 }
 
 export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], failures:Failures, profiles: Profile[],
-    programs: Programs, attempts: Attempt[], focus?: string|string[], sourceHash?:string, part?:Partition, managed: string[] = []) {
+    programs: Programs, attempts: Attempt[], focus?: string|Map<string,string[]>, sourceHash?:string, part?:Partition, managed: string[] = []) {
   const issues: Reason[] = []
   const baseline = digest(base)
   const snapshotOf=(tree:Manifest)=>digest([baseline,work,profiles,tree,programs,environment,...(part?[part.id]:[])])
@@ -169,7 +169,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const scoped = evidence.filter(e=>e.kind!=='question' || relevant(e.item.criterion))
   const review = digest([snapshot,scope,scoped,attempts])
   const workReview = focus ? digest([snapshot,(plan.tasks ?? [plan]).map(t=>t.id).sort(),evidence,attempts]) : review
-  return {issues,workReview,data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
+  return {issues,workReview,paths,data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
     revision,feature:plan.feature,questions,fileMap:plan.fileMap,adr:plan.adr,
     paths:plan.paths,card:plan.card,sourceHash,diff:allChanges,skillChanges,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,unattributed,
     parallel:part && {id:part.id,peers:part.peers,foreign:part.foreign},

@@ -160,26 +160,59 @@ test('S2 D3: shared and unmapped changes need a before/after check for partial d
     assert.deepEqual(codes(f.view(task)),[])
   }
 })
-test('S2 D10/D11: a predeclared verification task can pass separately, without closing the work',t=>{
+test('S5 D10: no deliverable, empty diagnostic and missing authority are distinct refusals',t=>{
+  const f=fixture(t)
+  f.observe()
+  for (const [args,exit,code] of [
+    [['verify',fix,'--brief'],1,'NO_CHANGE'],
+    [['audit','--done'],1,'EMPTY_SCOPE'],
+    [['audit','--required'],3,'NO_AUTHORITY']
+  ]) {
+    const r=call(f,...args)
+    assert.equal(r.exit,exit)
+    assert.deepEqual(r.reasons.map(i=>i.code),[code])
+    const text=spawnSync(process.execPath,[cli,...f.args,...args],{encoding:'utf8'})
+    assert.equal(text.status,exit)
+    assert.match(text.stdout,new RegExp(code))
+  }
+  f.set('after')
+  f.observe()
+  assert.equal(call(f,'verify',fix).result,'ready_for_review')
+  f.decide()
+  assert.equal(audit(f.loc,f.owner).result,'accepted')
+  f.set('broken')
+  assert.ok(codes(audit(f.loc,f.owner)).includes('STALE_DECISION'))
+  assert.equal(call(f,'verify',fix).result,'blocked')
+})
+
+test('S5 D11: a predeclared verification task can pass separately, without closing the work',t=>{
   const w=two()
   w.tasks[0].kind='verification'
   const f=setup(t,w)
   changeOther(f)
   f.observe(seen)
-  assert.equal(call(f,'verify',task).exit,0)
-  assert.equal(call(f,'verify',id).exit,1)
+  assert.equal(call(f,'verify',task).result,'ready_for_review')
+  const pending=call(f,'verify',id)
+  assert.equal(pending.exit,1)
+  assert.ok(pending.reasons.some(i=>i.code==='MISSING_OBSERVATION' && i.ref===second.key))
+  const changedChecks=f.view().data.checkReview
+  f.decide(task,{observations:[seen],changedChecks})
+  assert.equal(f.gate().result,'accepted')
+  assert.deepEqual(f.gate().scope,{task,parent:id})
+  f.decide(undefined,{observations:[seen],changedChecks})
+  assert.equal(f.gate().result,'blocked')
+  assert.ok(f.codes().includes('OWNER_CHECK_FAILED'))
   f.observe(second)
   assert.equal(call(f,'verify',id).exit,0)
+  assert.ok(f.codes().includes('STALE_DECISION'))
+  f.decide(undefined,{observations:[seen,second],changedChecks})
+  assert.equal(f.gate().result,'accepted')
+  assert.deepEqual(f.gate().scope,{requirement:id})
   const g=setup(t,two())
   changeOther(g)
   g.observe(seen)
   save(g.workFile,w)
   assert.ok(codes(g.view(task)).includes('SCOPE_CHANGED'))
-  const h=fixture(t)
-  h.observe()
-  assert.ok(codes(h.inspectNow()).includes('NO_CHANGE'))
-  assert.equal(call(h,'audit','--required').exit,3)
-  assert.equal(call(h,'audit','--done').exit,1)
 })
 const bug={kind:'defect',task:fix,id:'BUG-1',key:'AC-1',observed:'Missing',impact:'Broken',
   reproduction:'Open',condition:'Fixed'}

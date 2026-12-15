@@ -110,19 +110,28 @@ function programs(loc: Location, profiles: Profile[]) {
   return result
 }
 
-function sectionHash(loc: Location, work: Work) {
+export function readDocument(path:string) {
+  const bytes=readFileSync(path)
+  try {return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+  catch {throw new Failure(2,'INVALID_DATA','Документ должен быть в UTF-8: '+path,path)}
+}
+
+function sectionHash(loc: Location, work: Work, documents?:Map<string,string>) {
   const source = work.source
-  if (source?.imported) {
+  if (!source || (!source.imported && !source.section)) return
+  let text=documents?.get(source.path)
+  if (text===undefined) {
+    text=readDocument(join(loc.root,source.path))
+    documents?.set(source.path,text)
+  }
+  if (source.imported) {
     const {format,key} = source.imported
-    const text = new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(join(loc.root,source.path)))
     const expected = requirements(text,format).get(key)
     requireData(expected && work.criteria[0].expected===expected,'Изменилось требование '+key)
     return digest([key,expected])
   }
-  if (!source?.section) return
   requireData(/\.(md|markdown)$/i.test(source.path),'Раздел ожидается в Markdown')
-  const bytes = readFileSync(join(loc.root,source.path))
-  const lines = new TextDecoder('utf-8',{fatal:true}).decode(bytes).split(/\r?\n/)
+  const lines = text.split(/\r?\n/)
   let fence = ''
   let start = -1
   let level = 0
@@ -219,9 +228,11 @@ export function start(loc: Location, id: string) {
   const sourceHash = sectionHash(loc,work)
   const git = gitState(loc)
   programs(loc,profiles)
-  const base: Baseline = {schemaVersion: 1, projectId, work, ...(profiles.length ? {profiles} : {}), files,
+  // The owner pins this digest before edits. Serialize in the same field
+  // order as later reads, including optional exclusions.
+  const base = parseBaseline({schemaVersion: 1, projectId, work, ...(profiles.length ? {profiles} : {}), files,
     ...(excludeDirs.length ? {excludeDirs} : {}),
-    ...(sourceHash ? {sourceHash} : {}), ...(git ? {git} : {})}
+    ...(sourceHash ? {sourceHash} : {}), ...(git ? {git} : {})})
   create(file, base)
   return {projectId, baseline: digest(base), work,git,sourceHash}
 }
@@ -352,22 +363,31 @@ export function parallel(loc:Location,ids:string[],clear:boolean,apply?:string) 
   return result
 }
 
-export function inspect(loc: Location, id: string, focus?: string|string[], running = false, snapshot?: Manifest) {
-  const {projectId,profiles,excludeDirs} = config(loc)
+// One read operation, never shared across invocations or owner audit passes.
+export function projectRead(loc:Location) {
+  const settings=config(loc)
+  let tree:Manifest|undefined, commands:Programs|undefined
+  return {settings,documents:new Map<string,string>(),
+    files:()=>tree ??= manifest(loc,settings.excludeDirs),
+    programs:()=>commands ??= programs(loc,settings.profiles)}
+}
+
+export function inspect(loc: Location, id: string, focus?: string|Map<string,string[]>, running = false, view=projectRead(loc)) {
+  const {projectId,profiles,excludeDirs} = view.settings
   const path=basePath(loc,id)
   const base = atPath(path,()=>parseBaseline(readJson(path)))
   requireData(base.projectId === projectId && base.work.id === id, 'Чужая исходная версия')
   const work = task(loc, id)
   if (digest(base.excludeDirs ?? [])!==digest(excludeDirs))
     throw new Failure(2,'INVALID_DATA','Изменились исключения project.json относительно исходной версии',path)
-  const files = snapshot ?? manifest(loc,excludeDirs)
+  const files = view.files()
   inputs(loc,base.work,base.profiles ?? [],base.files,excludeDirs)
   validateMap(base.work,base.files)
   inputs(loc,work,profiles,files,excludeDirs)
   let sourceHash: string | undefined
-  try { sourceHash = sectionHash(loc,work) }
+  try { sourceHash = sectionHash(loc,work,view.documents) }
   catch (e) {
-    if (!(e instanceof Failure || e instanceof TypeError) || !work.source ||
+    if (!(e instanceof Failure) || !work.source ||
         new Map(files).get(work.source.path) === new Map(base.files).get(work.source.path)) throw e
     // Keep the diff and show SOURCE_CHANGED for a missing or ambiguous heading.
   }
@@ -376,7 +396,7 @@ export function inspect(loc: Location, id: string, focus?: string|string[], runn
   const {entries,history,transfers,journal,failures} = atPath(join(loc.state,'records',id),()=>records(loc,base))
   const part=activeGroup(loc,base,files)
   const {managed,issues}=installedSkills(loc,base,files)
-  const result = evaluate(base,work,files,entries,failures,profiles,programs(loc,profiles),attempts,focus,sourceHash,part,managed)
+  const result = evaluate(base,work,files,entries,failures,profiles,view.programs(),attempts,focus,sourceHash,part,managed)
   result.issues.push(...issues,...journal.conflicts)
   const tips = heads(transfers)
   if (tips.length>1) result.issues.push(reason('HANDOFF_CONFLICT',id,'Продолжения требуют сверки'))
@@ -477,20 +497,21 @@ export function totals(rows:Outcome[]) {
   return {summary:summarize(outcomes),byWork,outcomes}
 }
 
-export function verify(loc: Location, id:string, focus?:string, reading=false, snapshot?:Manifest, bases?:Map<string,Baseline>) {
-  function read(work:string,selection?:string|string[],files?:Manifest) {
-    const row=inspect(loc,work,selection,reading,files)
+export function verify(loc: Location, id:string, focus?:string, reading=false, view=projectRead(loc), bases?:Map<string,Baseline>) {
+  function read(work:string,selection?:string|Map<string,string[]>) {
+    const row=inspect(loc,work,selection,reading,view)
     if (reading && existsSync(join(loc.state,'runs',work,'.running')))
       row.issues.push(reason('RUN_CONFLICT',work,'Проверка выполняется или была прервана'))
     return row
   }
-  const result=read(id,focus,snapshot)
+  const result=read(id,focus)
   const outcomes=[...result.data.outcomes]
   const blockers=result.data.blockers.map(b=>({...b,work:id}))
   try {
     const related=relatedScopes(loc,id,result.data,bases)
     for (const link of related) {
-      const other=read(link.id,link.tasks,result.files)
+      const selected=new Map(link.tasks.map(task=>[task,result.paths.get(task)!]))
+      const other=read(link.id,selected)
       outcomes.push(...other.data.outcomes)
       blockers.push(...other.data.blockers.map(b=>({...b,work:link.id})))
       for (const issue of other.issues)
@@ -525,11 +546,11 @@ function checkoutEol(loc:Location,previous:Manifest,files:Manifest) {
   return lf.length || crlf.length ? {lf,crlf} : undefined
 }
 
-export function overview(loc: Location,id:string,focus?:string,git=gitState(loc),snapshot?:Manifest) {
-  const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true,snapshot)
+export function overview(loc: Location,id:string,focus?:string,git=gitState(loc),view?:ReturnType<typeof projectRead>) {
+  const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true,view)
   const handoff = continuation(transfers,files,git,{...data,review:workReview})
   const tip = handoff.heads.length===1 && transfers.find(t=>t.id===handoff.heads[0])
-  const eol = tip && !snapshot ? checkoutEol(loc,tip.context.files,files) : undefined
+  const eol = tip && !view ? checkoutEol(loc,tip.context.files,files) : undefined
   if (issues.some(i=>i.code==='RUN_CONFLICT' || i.code==='RECORD_CONFLICT' || i.code==='SKILL_MISMATCH') &&
       (handoff.status==='current' || handoff.status==='git_changed'))
     handoff.status = 'changed'
@@ -544,22 +565,25 @@ export function overview(loc: Location,id:string,focus?:string,git=gitState(loc)
 
 export function draft(loc:Location,id:string) {
   if (!existsSync(join(loc.state,'work',identifier(id)+'.json')) || inventory(loc,undefined,id).length) return
-  const check=checkNames(loc.state)
+  return readDraft(loc,id,checkNames(loc.state),projectRead(loc))
+}
+
+function readDraft(loc:Location,id:string,check:(id:string)=>void,view:ReturnType<typeof projectRead>) {
   check(id)
   const work = task(loc,id)
   for (const t of work.tasks ?? []) check(t.id)
-  const {profiles,excludeDirs} = config(loc)
-  const files = manifest(loc,excludeDirs)
+  const {profiles,excludeDirs} = view.settings
+  const files = view.files()
   inputs(loc,work,profiles,files,excludeDirs)
   validateMap(work,files)
-  const sourceHash = sectionHash(loc,work)
+  const sourceHash = sectionHash(loc,work,view.documents)
   const questions = (work.questions ?? []).filter(q=>!q.decision)
   return {...work,started:false,revision:digest(work),sourceHash,openQuestions:questions.map(q=>q.id)}
 }
 
 export function status(loc:Location,git=gitState(loc)) {
-  const {projectId,profiles,excludeDirs} = config(loc)
-  let files:Manifest|undefined
+  const view=projectRead(loc)
+  const {projectId}=view.settings
   const check=checkNames(loc.state)
   const dir = join(loc.state,'work')
   const errors:{id:string,path:string,code:string,message:string,exit:number}[]=[]
@@ -570,15 +594,12 @@ export function status(loc:Location,git=gitState(loc)) {
     errors.push({id,path:failure.path ?? path,code,message,exit})
   }
   function summary(id:string,started:boolean) {
-    check(id)
     if (!started) {
-      const work = task(loc,id)
-      for (const task of work.tasks ?? []) check(task.id)
-      validateLinks(work,profiles)
+      const work = readDraft(loc,id,check,view)
       return {id,goal:work.goal,card:work.card,started:false}
     }
-    files ??= manifest(loc,excludeDirs)
-    const {issues,data} = overview(loc,id,undefined,git,files)
+    check(id)
+    const {issues,data} = overview(loc,id,undefined,git,view)
     return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,byWork:data.byWork,claims:data.claims,unattributed:data.unattributed,
       handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
   }

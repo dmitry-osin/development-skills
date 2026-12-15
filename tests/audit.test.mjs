@@ -3,13 +3,44 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fixture, id, work, observation, save, run } from './fixture.mjs'
+import { fixture, folders, id, work, observation, save, run } from './fixture.mjs'
 import { audit } from '../dist/project/audit.js'
-import { record } from '../dist/project/files.js'
+import { record, start, init, inspect } from '../dist/project/files.js'
+import { digest } from '../dist/core/model.js'
 
 // Temporary fixtures exercise the decision logic, not the actual owner's deployment.
 const issues = f => audit(f.loc,f.owner).issues.map(i=>i.code)
 const fail = (f, code) => assert.throws(()=>audit(f.loc,f.owner),{code})
+
+test('S5 D4/D10: start and owner use the same baseline with exclusions, including old file order',t=>{
+  const f=folders(t,false)
+  const {projectId}=init(f.loc,init(f.loc).planId)
+  save(join(f.loc.state,'project.json'),{schemaVersion:1,projectId,root:'.',excludeDirs:['build']})
+  save(f.file,work)
+  const {baseline}=start(f.loc,id)
+  const file=join(f.loc.state,'baselines',id+'.json')
+  const stored=JSON.parse(readFileSync(file,'utf8'))
+  assert.equal(digest(stored),baseline)
+  f.set('after')
+  const view=()=>inspect(f.loc,id).data
+  record(f.loc,id,{kind:'manual',snapshot:view().snapshot,observation})
+  const {review}=view()
+  const target={schemaVersion:1,projectId,baseline,root:f.root,state:f.loc.state,workId:id,current:1}
+  const policy=join(f.owner,'target.json')
+  save(policy,target)
+  save(join(f.owner,'decisions','000001.json'),{schemaVersion:1,sequence:1,decision:'accepted',
+    review,reviewer:'fixture',time:new Date().toISOString(),observations:[observation]})
+  assert.equal(audit(f.loc,f.owner).result,'accepted')
+  const {files,excludeDirs,git,...other}=stored
+  save(file,{...other,files,excludeDirs,git})
+  const legacy=readFileSync(file)
+  assert.equal(view().baseline,baseline)
+  assert.equal(view().review,review)
+  assert.equal(audit(f.loc,f.owner).result,'accepted')
+  assert.deepEqual(readFileSync(file),legacy)
+  save(policy,{...target,baseline:'0'.repeat(64)})
+  assert.ok(issues(f).includes('BASE_MISMATCH'))
+})
 
 test('AT-27: actual CLI never uses a project or state file as authority', t=>{
   const f=fixture(t)

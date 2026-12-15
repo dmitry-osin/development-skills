@@ -107,7 +107,8 @@ func Summary(saved, total int) string {
   const args = ['check.mjs','{report}','{runId}']
   if (other) args.push(go,join(out,'go-cache'))
   const guards = ['check.mjs',...(other?['summary_test.go','go.mod']:['package.json'])]
-  put(project,{...JSON.parse(read(project)),profiles:[{id:'local',cwd:'.',inputs:[file,...guards],guards,
+  put(project,{...JSON.parse(read(project)),...(other?{excludeDirs:['build']}:{}),
+    profiles:[{id:'local',cwd:'.',inputs:[file,...guards],guards,
     checks:[{id:check,program:'node',args,timeoutSeconds:120}]}]})
   let origin = {path:'requirements.md',section:id}
   if (other) {
@@ -139,7 +140,7 @@ func Summary(saved, total int) string {
     session('plan')
   }
   const {baseline,projectId} = call(['resume',id,'--start']).data
-  blocked('NO_CHANGE')
+  assert.equal(blocked('NO_CHANGE').baseline,baseline)
   const run = ['run',id,'--profile','local','--check',check]
   edit(wrong)
   const failed = apply(run,1)

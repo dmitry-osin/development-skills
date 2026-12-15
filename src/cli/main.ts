@@ -22,7 +22,7 @@ const help = [
   '  init [--agents codex,claude] [--apply PLAN_ID]',
   '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
-  '  status [ID]             Сводка или детали. Неполный список — ненулевой код, ошибки в data.errors (--json)',
+  '  status [ID]             Сводка или детали. Проверяются и черновики. Неполный список — ненулевой код, ошибки в data.errors (--json)',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '    ID работы не может совпадать с ID вложенной задачи. Для проверки без реализации укажите kind=verification в задаче.',
   '  resume ID [--brief]     Контекст работы или задачи. links сохраняют область, parent.verify проверяет всё требование.',

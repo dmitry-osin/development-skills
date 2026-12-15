@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { digest, identifier, list, nonempty, object, parseWork, relativePath, requireData, unique, type Work } from '../core/model.js'
 import { requirements } from '../core/spec.js'
-import { plainPath, project, publish, task, workIds, type Location } from './files.js'
+import { plainPath, project, publish, readDocument, task, workIds, type Location } from './files.js'
 
 export function importSpec(loc:Location,input:unknown,apply?:string) {
   const projectId = project(loc)
@@ -12,7 +12,7 @@ export function importSpec(loc:Location,input:unknown,apply?:string) {
   const format = nonempty(spec.format,'format')
   const source = join(loc.root,path)
   plainPath(source)
-  const doc = existsSync(source) ? new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(source)) : ''
+  const doc = existsSync(source) ? readDocument(source) : ''
   const entries = requirements(doc,format)
   const selection = list(spec.select,'select').map(v=>{
     const row = object(v,['key','id','procedure'],'Требование')
