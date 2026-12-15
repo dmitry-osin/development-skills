@@ -52,6 +52,7 @@ export function continuation(rows:Transfer[], files:Manifest, git:GitState|undef
   }))
   const last = versions.length===1 ? versions[0] : undefined
   const status = !versions.length ? 'missing' : !last ? 'conflict' :
-    last.snapshotChanged || last.reviewChanged || last.gitChanged || last.missingRuns.length ? 'changed' : 'current'
+    last.snapshotChanged || last.reviewChanged || last.missingRuns.length ? 'changed' :
+    last.gitChanged ? 'git_changed' : 'current'
   return {status,heads:ids,versions,next:last?.next}
 }

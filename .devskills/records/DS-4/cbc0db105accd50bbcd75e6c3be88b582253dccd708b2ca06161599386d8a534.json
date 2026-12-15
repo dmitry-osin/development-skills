@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "cbc0db105accd50bbcd75e6c3be88b582253dccd708b2ca06161599386d8a534",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-4",
+  "time": "2026-12-15T00:42:26.040Z",
+  "author": "codex",
+  "snapshot": "d4ddd5e5c9094ac45c42452a9951c97c327fcbc9f77f7fb6d7ccb5f64b7b7517",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "d4ddd5e5c9094ac45c42452a9951c97c327fcbc9f77f7fb6d7ccb5f64b7b7517",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "В изолированной копии ezMD до тестового коммита обе передачи current, после него git_changed при сохранении проверок. Изменение отчёта дало changed только для EZ-2. Его удаление при трёх синтетических подтверждениях показало 3/3 и блокировку NO_CHANGE. В тестах потеря попытки, изменение ревью и активный запуск имеют приоритет над Git."
+    }
+  }
+}

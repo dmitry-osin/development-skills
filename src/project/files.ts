@@ -443,13 +443,13 @@ function checkoutEol(loc:Location,previous:Manifest,files:Manifest) {
   return lf.length || crlf.length ? {lf,crlf} : undefined
 }
 
-export function overview(loc: Location,id:string,focus?:string) {
+export function overview(loc: Location,id:string,focus?:string,git=gitState(loc)) {
   const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true)
-  const git = gitState(loc)
   const handoff = continuation(transfers,files,git,{...data,review:workReview})
   const tip = handoff.heads.length===1 && transfers.find(t=>t.id===handoff.heads[0])
   const eol = tip ? checkoutEol(loc,tip.context.files,files) : undefined
-  if (issues.some(i=>i.code==='RUN_CONFLICT') && handoff.status==='current')
+  if (issues.some(i=>i.code==='RUN_CONFLICT' || i.code==='SKILL_MISMATCH') &&
+      (handoff.status==='current' || handoff.status==='git_changed'))
     handoff.status = 'changed'
   const lastRun = data.attempts.at(-1)
   const lastManual = history.filter(r=>r.entry.kind==='manual').at(-1)
@@ -469,7 +469,7 @@ export function draft(loc:Location,id:string) {
   return {...work,started:false,revision:digest(work),sourceHash,openQuestions:questions.map(q=>q.id)}
 }
 
-export function status(loc:Location) {
+export function status(loc:Location,git=gitState(loc)) {
   const {projectId,profiles} = config(loc)
   const started = workIds(loc)
   const dir = join(loc.state,'work')
@@ -485,7 +485,7 @@ export function status(loc:Location) {
       validateLinks(work,profiles)
       return {id,goal:work.goal,card:work.card,started:false}
     }
-    const {issues,data} = overview(loc,id)
+    const {issues,data} = overview(loc,id,undefined,git)
     return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,claims:data.claims,
       handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
   })

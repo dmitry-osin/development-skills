@@ -110,7 +110,7 @@ test('AT-01/02/04: detached mixed Go and JS project, existing board and staged c
   assert.equal(run(['record',id,'--input','-','--author','agent-a'],message,[],{cwd:sub}).exit,0)
   git(f.root,'switch','-q','-c','follow-up')
   const resumed=call('resume',id)
-  assert.equal(resumed.data.handoff.status,'changed',JSON.stringify(resumed))
+  assert.equal(resumed.data.handoff.status,'git_changed',JSON.stringify(resumed))
   assert.equal(resumed.data.handoff.versions[0].gitChanged,true)
   assert.equal(resumed.data.git.branch,'follow-up')
   assert.equal(resumed.data.initialGit.branch,null)

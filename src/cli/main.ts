@@ -6,6 +6,8 @@ import { version } from '../core/check.js'
 import { parseArgs } from 'node:util'
 import { digest, Failure, identifier, nonempty, reason, requireData, type Reason } from '../core/model.js'
 import { install } from '../project/install.js'
+import { gitState } from '../project/git.js'
+import { diagnosis, listing, detail, draftText } from './display.js'
 import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
 import { discover, doctor } from '../project/discover.js'
 import { parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
@@ -16,11 +18,11 @@ const help = [
   'Development Skills ' + version,
   'devskills --version [--json]',
   'devskills [--root PATH] [--state EXTERNAL_PATH] [--json] COMMAND',
-  '  doctor [--brief]        Корень, Git, навыки и доступные возможности',
+  '  doctor [--brief]        Проект, Git, CLI в PATH, навыки и доступ',
   '  init [--agents codex,claude] [--apply PLAN_ID]',
   '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
-  '  status [ID]             Задания, история и состояние проверок',
+  '  status [ID]             Сводка работ или детали одной работы. История с --json',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '  resume ID [--brief]     Сравнить с исходной версией',
   '  parallel ID ID... [--apply PLAN_ID]   Объединить начатые работы для раздельной проверки',
@@ -46,10 +48,11 @@ const help = [
 const args = process.argv.slice(2)
 let command = 'cli'
 let scope: {work?:string,task?:string,requirement?:string} = {}
-function report(exit: number, result: string, data: unknown, reasons: Reason[] = []) {
+function report(exit: number, result: string, data: unknown, reasons: Reason[] = [], text?:()=>string) {
   reasons.sort((a,b) => a.ref.localeCompare(b.ref) || a.code.localeCompare(b.code))
   const payload = {schemaVersion: 1, command, scope, result, reasons, data}
   if (args.includes('--json')) console.log(JSON.stringify(payload))
+  else if (text) console.log(text())
   else if (result === 'version') console.log(version)
   else if (result === 'help') console.log(help)
   else {
@@ -152,7 +155,10 @@ async function main() {
     const plan = board(loc,id,nonempty(values.cli,'--cli'),input(),values.apply)
     return report(0,values.apply===undefined?'preview':'linked',plan)
   }
-  if (action==='doctor') return report(0,'diagnosis',doctor(loc,via,values.brief))
+  if (action==='doctor') {
+    const data=doctor(loc,via,values.brief)
+    return report(0,'diagnosis',data,[],()=>diagnosis(data,!!values.brief))
+  }
   if (action === 'init' || action==='update' || action==='uninstall') {
     const plan = install(loc,action,values.agents,values.apply)
     if (plan.conflicts.length) return report(3,'blocked',plan,
@@ -162,10 +168,12 @@ async function main() {
     return report(0, 'planId' in plan ? 'preview' : result, plan)
   }
   if (action==='status' && !id) {
-    const data = status(loc)
+    const git=gitState(loc)
+    const data = status(loc,git)
     const conflicts = data.works.flatMap(w=>(w.issues ?? []).filter(i=>
       i.code==='HANDOFF_CONFLICT' || i.code==='RUN_CONFLICT'))
-    return report(conflicts.length?3:0,conflicts.length?'conflict':'list',data,conflicts)
+    return report(conflicts.length?3:0,conflicts.length?'conflict':'list',data,conflicts,
+      ()=>listing(doctor(loc,via,true,git),data))
   }
   scope = {work:identifier(id),task:values.task}
   if (action === 'run') {
@@ -183,7 +191,7 @@ async function main() {
   }
   if (action==='status') {
     const pending = draft(loc,id)
-    if (pending) return report(0,'draft',pending)
+    if (pending) return report(0,'draft',pending,[],()=>draftText(pending))
   }
   const selected = resolveSelection(loc,id,values.task)
   scope = selected
@@ -207,7 +215,8 @@ async function main() {
         blockerCount:blockers.length,issueCount:issues.length,codes,debtCount:debts.length},
         codes.map(code=>reason(code,id,'См. status '+id)))
     }
-    return report(conflict?3:0,conflict?'conflict':'overview',data,issues)
+    return report(conflict?3:0,conflict?'conflict':'overview',data,issues,
+      action==='status' ? ()=>detail({data,issues},selected.task) : undefined)
   }
   const {issues,data} = verify(loc,selected.work,selected.task)
   const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,skillChanges:data.skillChanges,parallel:data.parallel,

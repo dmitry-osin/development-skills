@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "DS-4",
+  "goal": "Понятные doctor, status и причина изменения передачи после коммита. Сохранить машинный интерфейс и строгость проверок. Проверить на EZ-1 и EZ-2 в ezMD.",
+  "paths": [
+    "src/cli/main.ts",
+    "src/cli/display.ts",
+    "src/core/handoff.ts",
+    "src/core/check.ts",
+    "src/project/discover.ts",
+    "src/project/files.ts",
+    "tests/connect.test.mjs",
+    "tests/display.test.mjs",
+    "tests/continue.test.mjs",
+    "docs/contracts.md",
+    "docs/parallel.md",
+    "docs/update.md",
+    "docs/ezmd-pilot.md",
+    "README.md",
+    "CHANGELOG.md",
+    "package.json",
+    "package-lock.json",
+    "skills/devskills-work/SKILL.md",
+    "skills/devskills-audit/SKILL.md",
+    "skills/devskills-review/SKILL.md"
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "В терминале doctor и status дают короткий ответ, различают CLI и навыки, показывают прогресс, проблемы и шаги. JSON сохраняет совместимость.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Сверить текст и JSON в проектах с Git, без Git, с черновиками, конфликтами, долгом и неполными проверками."
+        }
+      ]
+    },
+    {
+      "id": "AC-2",
+      "expected": "git_changed отличим от изменения доказательств, пропажи проверки и конфликта. Коммит не сбрасывает проверку.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Смоделировать коммит, изменение проекта, блокировку и разрыв истории, сверить status, resume и verify."
+        }
+      ]
+    },
+    {
+      "id": "AC-3",
+      "expected": "Проведены ревью и проверка на EZ-1 и EZ-2, обновлены навыки при успешной проверке.",
+      "checks": [
+        {
+          "type": "manual",
+          "procedure": "Выполнить npm test, check:p0, проверить инструкции и воспроизвести ситуации в копии ezMD. Сверить установку и статусы реальных работ."
+        }
+      ]
+    }
+  ]
+}

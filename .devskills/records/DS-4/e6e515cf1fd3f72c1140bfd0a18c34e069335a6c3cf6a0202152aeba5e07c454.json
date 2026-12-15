@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "e6e515cf1fd3f72c1140bfd0a18c34e069335a6c3cf6a0202152aeba5e07c454",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-4",
+  "time": "2026-12-15T00:42:26.182Z",
+  "author": "codex",
+  "snapshot": "d4ddd5e5c9094ac45c42452a9951c97c327fcbc9f77f7fb6d7ccb5f64b7b7517",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "d4ddd5e5c9094ac45c42452a9951c97c327fcbc9f77f7fb6d7ccb5f64b7b7517",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "На Windows npm test 94/94, check:p0 и 8 тестов пилота прошли. Архив rc.7 и отчёт artifacts/p0-Xl9sTY/report.json проверены. Валидация пяти инструкций, 155 ссылок и git diff --check прошли. В оригинале ezMD все пять хешей совпали с комплектом, update вернул current. После повторной сборки и запуска EZ-1 4/4. После сверки источников, реестра и плана EZ-2 3/3. Vitest демо 115/115."
+    }
+  }
+}

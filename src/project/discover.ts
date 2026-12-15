@@ -37,7 +37,7 @@ export function writable(path:string) {
   } catch { return false }
 }
 
-export function doctor(loc:Location,via:string,brief=false) {
+export function doctor(loc:Location,via:string,brief=false,state=gitState(loc)) {
   const file = join(loc.state,'project.json')
   plainPath(file)
   const known = !!lstatSync(file,{throwIfNoEntry:false})
@@ -47,13 +47,15 @@ export function doctor(loc:Location,via:string,brief=false) {
   const stateWritable = writable(loc.state)
   const rootWritable = writable(loc.root)
   const occupied = !known && !!stateEntry && (!stateEntry.isDirectory() || !!readdirSync(loc.state).length)
-  const state = gitState(loc)
-  const git = brief && state?.available ? {available:true,branch:state.branch,head:state.head,
+  const git = brief && state?.available ? {available:true as const,branch:state.branch,head:state.head,
     counts:{staged:state.staged.length,unstaged:state.unstaged.length,untracked:state.untracked.length,
       conflicts:state.conflicts.length,lineEndings:state.lineEndings.length}} : state
   const kit=skillState(loc,projectId)
   const tools = Object.fromEntries(['git','codex','claude','backlog'].map(tool =>
     [tool,!!executable(tool,loc.root)]))
+  // Keep the original JSON keys for existing consumers.
+  tools.codexCli=tools.codex
+  tools.claudeCli=tools.claude
   return {...loc,via,version,projectId,excludeDirs:settings?.excludeDirs,initialized:known,tools,git:git ?? null,
     occupied,rootWritable,stateWritable,
     skills:brief ? {...kit,resources:kit.resources.map(({agent,skill,status,version})=>({agent,skill,status,version}))} : kit,
