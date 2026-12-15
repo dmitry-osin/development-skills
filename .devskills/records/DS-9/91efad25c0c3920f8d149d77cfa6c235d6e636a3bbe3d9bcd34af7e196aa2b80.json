@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "91efad25c0c3920f8d149d77cfa6c235d6e636a3bbe3d9bcd34af7e196aa2b80",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-9",
+  "time": "2026-12-15T03:42:46.324Z",
+  "author": "Codex",
+  "snapshot": "e9710f39810b033a56988677c2a211d1168e05acbc52be74ae50c06fd3fb7e75",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "e9710f39810b033a56988677c2a211d1168e05acbc52be74ae50c06fd3fb7e75",
+    "observation": {
+      "criterion": "AC-5",
+      "status": "passed",
+      "observed": "Windows x64, Node 26.14.0, rc.11. Все 5 SKILL.md прошли quick_validate, совпадают с чистой установкой и копиями для двух клиентов. Сверены команды, JSON и коды возврата. Единая процедура в docs/contracts.md §4. npm test 148/148, git diff --check чисто. check:p0 148/148 и пилот 8/8. Оба цикла C и D в симуляции проходят с полными данными и блокируются без повтора (RUN_CONFLICT, REPEAT_REQUIRED). Архив SHA-256 cb6c7aa9d292379ddfdaa98813eff5504ad47d63a813408aa7f0efb30a1752f3, локальный artifacts/p0-xdRb6L/report.json. Реальные AT-19/20, стенд F и одобрение выпуска открыты."
+    }
+  }
+}

@@ -95,7 +95,7 @@ function parseCheck(value: unknown, multi: boolean): Check {
 
 export type Task = {id: string, dependsOn?: string[]}
 
-export function closure(tasks: Task[], focus?: string) {
+export function closure(tasks: Task[], focus?: string|string[]) {
   const all = new Map(tasks.map(t => [t.id, t]))
   const paths = new Map<string,string[]>()
   function visit(id: string, path: string[]) {
@@ -107,7 +107,9 @@ export function closure(tasks: Task[], focus?: string) {
     for (const dep of task.dependsOn ?? []) visit(dep,next)
     paths.set(id,next)
   }
-  for (const id of focus === undefined ? all.keys() : [focus]) visit(id,[])
+  const roots=focus===undefined ? all.keys() : typeof focus==='string' ? [focus] : focus
+  for (const id of roots) visit(id,[])
+  requireData(paths.size,'Нет задач в области проверки')
   return paths
 }
 
@@ -118,6 +120,8 @@ function texts(value:unknown,label:string) {
 }
 
 function parseQuestion(value:unknown,criteria:Expectation[],draft:boolean) {
+  if (!draft && value && typeof value==='object' && 'decision' in value)
+    throw new Failure(2,'INVALID_DATA','После старта оформите decision в новом черновике. В goal укажите прежний ID, revision и ID вопроса.')
   const q = object(value,['id','criterion','input','outcomes','impact','question'],
     'Вопрос',draft ? ['decision'] : [])
   const criterion = criteria.find(c=>c.id===q.criterion)

@@ -3,7 +3,7 @@ import { contribution, failedBefore, manualBefore, manualKey, type Failures } fr
 import type { Partition } from './parallel.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.10'
+export const version = '0.2.0-rc.11'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -22,8 +22,14 @@ export function compatible(p: Profile) {
     (!p.arch || p.arch === process.arch)
 }
 
+export function summarize(outcomes:{status:string}[]) {
+  const counts:Record<string,number>={}
+  for (const o of outcomes) counts[o.status]=(counts[o.status] ?? 0)+1
+  return {total:outcomes.length,passed:counts.passed ?? 0,counts}
+}
+
 export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], failures:Failures, profiles: Profile[],
-    programs: Programs, attempts: Attempt[], focus?: string, sourceHash?:string, part?:Partition, managed: string[] = []) {
+    programs: Programs, attempts: Attempt[], focus?: string|string[], sourceHash?:string, part?:Partition, managed: string[] = []) {
   const issues: Reason[] = []
   const baseline = digest(base)
   const snapshotOf=(tree:Manifest)=>digest([baseline,work,profiles,tree,programs,environment,...(part?[part.id]:[])])
@@ -34,11 +40,12 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const skillChanges=allChanges.filter(d=>d.kind==='modified' && managed.includes(d.path))
   const diff=(part?.diff ?? allChanges).filter(d=>!skillChanges.some(c=>c.path===d.path))
   const plan = base.work
+  const revision = digest(plan)
   const paths = closure(plan.tasks ?? [plan],focus)
   const tasks = [...paths.keys()]
   const scope = tasks.slice().sort()
   const profileChanged = digest(base.profiles ?? []) !== digest(profiles)
-  if (digest(plan) !== digest(work) || profileChanged)
+  if (revision !== digest(work) || profileChanged)
     issues.push(reason('SCOPE_CHANGED',work.id,'Условия или профили изменились после начала работы'))
   const changed=diff.map(d=>d.path).filter(path=>path!==plan.source?.path &&
     plan.paths.some(p=>path===p || path.startsWith(p+'/')))
@@ -64,7 +71,8 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const relevant = (criterion:string) => links.some(o=>o.criterion===criterion)
   for (const q of questions)
     if (!q.decision && relevant(q.criterion))
-      issues.push(reason('OPEN_QUESTION',q.criterion+'/'+q.id,q.question))
+      issues.push(reason('OPEN_QUESTION',q.criterion+'/'+q.id,
+        q.question+' При изменении условий укажите в goal нового черновика '+plan.id+', revision '+revision+' и '+q.id+'.'))
   const mapped = plan.fileMap ?? []
   if (mapped.length) {
     for (const {path} of diff) if (!mapped.some(f=>f.path===path) && path!==plan.source?.path)
@@ -125,7 +133,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
       if(o.type!=='manual') recovered.set(o.key,failedBefore(o,history))
       else if(fresh) recovered.set(o.key,[manualBefore(linked[0],failures)!])
     }
-    return {...o,id:o.criterion,status,path,observations:current,runId:latest?.runId,
+    return {...o,work:plan.id,id:o.criterion,status,path,observations:current,runId:latest?.runId,
       ...(reported && status!=='stale' && profile && compatible(profile) ? {caseResult:reported} : {})}
   })
   const blockers: {hash:string,entry:Entry}[] = []
@@ -145,9 +153,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
         e.kind === 'defect' ? e.id : 'Есть замечания ревью')))
     }
   }
-  const counts: Record<string,number> = {}
-  for (const o of outcomes) counts[o.status] = (counts[o.status] ?? 0) + 1
-  const summary = {total:outcomes.length,passed:counts.passed ?? 0,counts}
+  const summary=summarize(outcomes)
   // A project may identify its own test tree. With no mapping treat all
   // inputs of an automatic profile as potential changes to its verifier.
   const guards = profiles.flatMap(p => [...(p.guards ?? (p.checks ? p.inputs : [])),
@@ -164,7 +170,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
   const review = digest([snapshot,scope,scoped,attempts])
   const workReview = focus ? digest([snapshot,(plan.tasks ?? [plan]).map(t=>t.id).sort(),evidence,attempts]) : review
   return {issues,workReview,data:{projectId:base.projectId,goal:plan.goal,baseline,snapshot,review,environment,scope,
-    revision:digest(plan),feature:plan.feature,questions,fileMap:plan.fileMap,adr:plan.adr,
+    revision,feature:plan.feature,questions,fileMap:plan.fileMap,adr:plan.adr,
     paths:plan.paths,card:plan.card,sourceHash,diff:allChanges,skillChanges,outcomes,summary,criteria:plan.criteria,profiles,programs,attempts,claims,debts,reviews,blockers,unattributed,
     parallel:part && {id:part.id,peers:part.peers,foreign:part.foreign},
     changedChecks,checkReview:digest([snapshot,changedChecks]),risks:plan.risks ?? [],tasks:plan.tasks,source:plan.source}}

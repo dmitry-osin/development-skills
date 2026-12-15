@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "0b4cf219a31c1920143e1f7507cf84eb732b9ac268f5bbc3fa765b2a973763ab",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-9",
+  "time": "2026-12-15T03:42:45.764Z",
+  "author": "Codex",
+  "snapshot": "e9710f39810b033a56988677c2a211d1168e05acbc52be74ae50c06fd3fb7e75",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "e9710f39810b033a56988677c2a211d1168e05acbc52be74ae50c06fd3fb7e75",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "D5. На rc.10 попытка передать решение после старта давала общую ошибку формата. На rc.11 в tests/continuity.test.mjs черновик до старта меняет ревизию после согласования. После старта CLI указывает goal, ID, ревизию и вопрос. Новый FIX-2 сохраняет decision. База FIX-1 побайтно прежняя, OPEN_QUESTION и BASE_MISMATCH не дают зачесть исходную область или подставить новую. На установленном пакете вопрос AC-1 блокирует обе зависимые задачи, AC-2 только TASK-18."
+    }
+  }
+}

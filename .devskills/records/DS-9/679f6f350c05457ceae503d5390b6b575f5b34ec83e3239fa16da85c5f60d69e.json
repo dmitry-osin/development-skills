@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "679f6f350c05457ceae503d5390b6b575f5b34ec83e3239fa16da85c5f60d69e",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-9",
+  "time": "2026-12-15T03:42:45.904Z",
+  "author": "Codex",
+  "snapshot": "e9710f39810b033a56988677c2a211d1168e05acbc52be74ae50c06fd3fb7e75",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "e9710f39810b033a56988677c2a211d1168e05acbc52be74ae50c06fd3fb7e75",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "D8. На rc.10 ссылки TASK-17 вели ко всему SAVE-01. В новых процессах обычная и сокращённая передачи меньше 16 КиБ, status/verify/resume сохраняют TASK-17, готова 1/1. parent.verify ведёт на заблокированную 1/2. Новая правка дала sinceCount=1, stale без FAILED. Отдельная сессия Codex без истории восстановила ID, src/edit.txt, пробел и следующий шаг. На установленной версии более позднее наблюдение TASK-18 не подменяет запуск TASK-17."
+    }
+  }
+}

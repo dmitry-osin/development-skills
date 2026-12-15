@@ -7,8 +7,8 @@ import { gitState } from './git.js'
 import { JournalIndex, slot } from './journal.js'
 import { checkNames, taskDefinition } from './selection.js'
 import { parseAttempt } from '../core/attempt.js'
-import { manualBefore, type Failures } from '../core/evidence.js'
-import { evaluate, version, type Programs } from '../core/check.js'
+import { manualBefore, manualKey, type Failures } from '../core/evidence.js'
+import { evaluate, summarize, version, type Programs } from '../core/check.js'
 import { skillState } from './skills.js'
 import { plainPath, readJson } from './json.js'
 export { plainPath, readJson }
@@ -352,7 +352,7 @@ export function parallel(loc:Location,ids:string[],clear:boolean,apply?:string) 
   return result
 }
 
-export function inspect(loc: Location, id: string, focus?: string, running = false, snapshot?: Manifest) {
+export function inspect(loc: Location, id: string, focus?: string|string[], running = false, snapshot?: Manifest) {
   const {projectId,profiles,excludeDirs} = config(loc)
   const path=basePath(loc,id)
   const base = atPath(path,()=>parseBaseline(readJson(path)))
@@ -434,7 +434,8 @@ export function relatedScopes(loc: Location, id: string, data: ReturnType<typeof
   if (!data.tasks) return links
   for (const other of bases?.keys() ?? workIds(loc)) {
     if (other === id) continue
-    const base = bases?.get(other) ?? parseBaseline(readJson(basePath(loc,other)))
+    const path=basePath(loc,other)
+    const base = bases?.get(other) ?? atPath(path,()=>parseBaseline(readJson(path)))
     const tasks = []
     for (const t of base.work.tasks ?? []) {
       const own = data.tasks.find(v => v.id.toUpperCase() === t.id.toUpperCase())
@@ -460,18 +461,46 @@ export function resolveSelection(loc: Location, id: string, focus?: string) {
   throw new Failure(2,'UNKNOWN_ID','Нет начатой работы или задачи ' + id)
 }
 
-export function verify(loc: Location, id:string, focus?:string, reading=false) {
-  const result = inspect(loc,id,focus,reading)
-  if (reading && existsSync(join(loc.state,'runs',id,'.running')))
-    result.issues.push(reason('RUN_CONFLICT',id,'Проверка выполняется или была прервана'))
-  const related = relatedScopes(loc,id,result.data)
-  for (const link of related) {
-    for (const task of link.tasks) {
-      for (const issue of inspect(loc,link.id,task).issues)
+type Outcome=ReturnType<typeof inspect>['data']['outcomes'][number]
+
+// Local keys can recur in other requirements. Overlapping claims can also
+// reach the same obligation by several dependency paths.
+export function totals(rows:Outcome[]) {
+  const groups=new Map<string,Map<string,Outcome>>()
+  for (const row of rows) {
+    const group=groups.get(row.work) ?? new Map<string,Outcome>()
+    group.set(row.key,row)
+    groups.set(row.work,group)
+  }
+  const byWork=[...groups].map(([work,group])=>({work,summary:summarize([...group.values()])}))
+  const outcomes=[...groups.values()].flatMap(group=>[...group.values()])
+  return {summary:summarize(outcomes),byWork,outcomes}
+}
+
+export function verify(loc: Location, id:string, focus?:string, reading=false, snapshot?:Manifest, bases?:Map<string,Baseline>) {
+  function read(work:string,selection?:string|string[],files?:Manifest) {
+    const row=inspect(loc,work,selection,reading,files)
+    if (reading && existsSync(join(loc.state,'runs',work,'.running')))
+      row.issues.push(reason('RUN_CONFLICT',work,'Проверка выполняется или была прервана'))
+    return row
+  }
+  const result=read(id,focus,snapshot)
+  const outcomes=[...result.data.outcomes]
+  const blockers=result.data.blockers.map(b=>({...b,work:id}))
+  try {
+    const related=relatedScopes(loc,id,result.data,bases)
+    for (const link of related) {
+      const other=read(link.id,link.tasks,result.files)
+      outcomes.push(...other.data.outcomes)
+      blockers.push(...other.data.blockers.map(b=>({...b,work:link.id})))
+      for (const issue of other.issues)
         result.issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
     }
+    return {...result,data:{...result.data,...totals(outcomes),blockers,related}}
+  } catch (error) {
+    const {exit,code,message,path}=failureOf(error)
+    throw new Failure(exit,code,'Неполная область связанных требований для '+id+'. '+message,path)
   }
-  return {...result,data:{...result.data,related}}
 }
 
 // A byte change still invalidates evidence. Explain only exact, reversible
@@ -496,24 +525,29 @@ function checkoutEol(loc:Location,previous:Manifest,files:Manifest) {
   return lf.length || crlf.length ? {lf,crlf} : undefined
 }
 
-export function overview(loc: Location,id:string,focus?:string,git=gitState(loc)) {
-  const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true)
+export function overview(loc: Location,id:string,focus?:string,git=gitState(loc),snapshot?:Manifest) {
+  const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true,snapshot)
   const handoff = continuation(transfers,files,git,{...data,review:workReview})
   const tip = handoff.heads.length===1 && transfers.find(t=>t.id===handoff.heads[0])
-  const eol = tip ? checkoutEol(loc,tip.context.files,files) : undefined
+  const eol = tip && !snapshot ? checkoutEol(loc,tip.context.files,files) : undefined
   if (issues.some(i=>i.code==='RUN_CONFLICT' || i.code==='RECORD_CONFLICT' || i.code==='SKILL_MISMATCH') &&
       (handoff.status==='current' || handoff.status==='git_changed'))
     handoff.status = 'changed'
-  const lastRun = data.attempts.at(-1)
-  const lastManual = history.filter(r=>r.entry.kind==='manual').at(-1)
+  const own=data.outcomes.filter(o=>o.work===id)
+  const lastRun = data.attempts.filter(a=>own.some(o=>o.profile===a.profile && o.check===a.check)).at(-1)
+  const lastManual = history.filter(({entry})=>entry.kind==='manual' && own.some(o=>o.key===manualKey(entry))).at(-1)
   const lastCheck = !lastRun || (lastManual && lastManual.time>lastRun.time) ? lastManual : lastRun
-  return {issues,data:{...data,id,git:git ?? null,initialGit:base.git ?? null,handoff,lastCheck,history,checkoutEol:eol}}
+  const lastCheckCurrent=lastCheck && ('entry' in lastCheck && lastCheck.entry.kind==='manual' ?
+    lastCheck.entry.snapshot : lastCheck.snapshot)===data.snapshot
+  return {issues,data:{...data,id,task:focus,git:git ?? null,initialGit:base.git ?? null,handoff,lastCheck,lastCheckCurrent,history,checkoutEol:eol}}
 }
 
 export function draft(loc:Location,id:string) {
   if (!existsSync(join(loc.state,'work',identifier(id)+'.json')) || inventory(loc,undefined,id).length) return
-  checkNames(loc.state)(id)
+  const check=checkNames(loc.state)
+  check(id)
   const work = task(loc,id)
+  for (const t of work.tasks ?? []) check(t.id)
   const {profiles,excludeDirs} = config(loc)
   const files = manifest(loc,excludeDirs)
   inputs(loc,work,profiles,files,excludeDirs)
@@ -524,7 +558,8 @@ export function draft(loc:Location,id:string) {
 }
 
 export function status(loc:Location,git=gitState(loc)) {
-  const {projectId,profiles} = config(loc)
+  const {projectId,profiles,excludeDirs} = config(loc)
+  let files:Manifest|undefined
   const check=checkNames(loc.state)
   const dir = join(loc.state,'work')
   const errors:{id:string,path:string,code:string,message:string,exit:number}[]=[]
@@ -542,8 +577,9 @@ export function status(loc:Location,git=gitState(loc)) {
       validateLinks(work,profiles)
       return {id,goal:work.goal,card:work.card,started:false}
     }
-    const {issues,data} = overview(loc,id,undefined,git)
-    return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,claims:data.claims,unattributed:data.unattributed,
+    files ??= manifest(loc,excludeDirs)
+    const {issues,data} = overview(loc,id,undefined,git,files)
+    return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,byWork:data.byWork,claims:data.claims,unattributed:data.unattributed,
       handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
   }
   const works = []

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { assess } from '../core/attempt.js'
 import { missingContribution } from '../core/evidence.js'
 import { digest, list, unique, Failure, hashField, identifier, nonempty, object, parseObservation, reason, requireData, verdictExit } from '../core/model.js'
-import { inspect, readHistory, relatedScopes, config, manifest, workIds, plainPath, readJson, type Location } from './files.js'
+import { inspect, readHistory, relatedScopes, config, manifest, workIds, plainPath, readJson, totals, verify, type Location } from './files.js'
 
 // This is a deployment prerequisite, not a way to infer an OS identity.
 // Neither the working copy nor process arguments select the owner's policy.
@@ -149,7 +149,7 @@ function evaluateScope(loc: Location, owner: string) {
           main.issues.push(missingContribution(link.id+'/'+task))
       for (const issue of other.issues)
         main.issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
-      related.push(other)
+      related.push({...other,selected:link.tasks})
     }
   }
   return {...main,related}
@@ -163,7 +163,9 @@ export function audit(loc: Location, owner: string) {
   const {target,latest,issues,data} = first
   const scope = target.task ? {task:target.task,parent:target.id} :
     data.tasks ? {requirement:target.id} : {work:target.id}
-  return {id:target.id,scope,issues,data:{...data,decision:latest.sequence,
+  const rows=first.related.flatMap(r=>r.data.outcomes.filter(o=>r.selected.includes(o.task)))
+  const incomplete=issues.some(i=>i.code==='RELATED_SCOPE')
+  return {id:target.id,scope,issues,data:{...data,...totals([...data.outcomes,...rows]),...(incomplete?{incomplete}:{}),decision:latest.sequence,
     related:first.related.map(r => ({work:r.target.id,scope:r.data.scope,decision:r.latest.sequence}))},
     exit:verdictExit(issues),result:issues.length ? 'blocked' : 'accepted'}
 }
@@ -177,22 +179,16 @@ export function diagnose(loc: Location) {
   const files = ids.length ? manifest(loc,config(loc).excludeDirs) : []
   const all = new Map(ids.map(id=>[id,inspect(loc,id,undefined,false,files)]))
   const bases = new Map([...all].map(([id,row])=>[id,row.base]))
-  function focused(id:string,task:string) {
-    const row = all.get(id)!
-    if (row.data.scope.length===1 && row.data.scope[0]===task) return row
-    return inspect(loc,id,task,false,files)
-  }
+  const rows=[]
   for (const [id,{data}] of all) {
     for (const task of new Set(data.claims.map(c => c.task))) {
-      const check = focused(id,task)
+      const check = verify(loc,id,task,false,files,bases)
       issues.push(...check.issues)
-      for (const link of relatedScopes(loc,id,check.data,bases))
-        for (const other of link.tasks)
-          for (const issue of focused(link.id,other).issues)
-            issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
-      claims.push({work:id,task,summary:check.data.summary,parallel:check.data.parallel})
+      rows.push(...check.data.outcomes)
+      claims.push({work:id,task,summary:check.data.summary,byWork:check.data.byWork,parallel:check.data.parallel})
     }
   }
   if (!claims.length) issues.push(reason('EMPTY_SCOPE','','Нет заявлений о завершении'))
-  return {issues,claims}
+  const {summary,byWork}=totals(rows)
+  return {issues,claims,summary,byWork}
 }

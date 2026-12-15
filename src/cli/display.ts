@@ -75,6 +75,7 @@ function table(rows:string[][]) {
 }
 
 const progress=(s:Summary)=>s.passed+'/'+s.total
+const breakdown=(rows:Overview['data']['byWork'])=>rows.map(r=>r.work+' '+progress(r.summary)).join('  ·  ')
 const context:Record<string,string>={current:'Актуален',git_changed:'Изменился Git',
   changed:'Изменён',missing:'Нет передачи',conflict:'Конфликт'}
 
@@ -96,6 +97,7 @@ export function listing(d:Diagnosis,data:List) {
       continue
     }
     rows.push([w.id,progress(w.summary),state(w.summary,w.issues),context[w.handoff]])
+    if (w.byWork.length>1) notes.push(w.id+'  По требованиям  '+breakdown(w.byWork))
     if (w.parallel) groups.add(w.parallel.id)
     if (w.unattributed.length) notes.push(w.id+'  Вклад не подтверждён отдельно для '+w.unattributed.join(', '))
     debts+=w.debts.length
@@ -123,6 +125,9 @@ export function detail(view:Overview,task?:string) {
   const h=d.handoff
   const lines=[d.id+(task?' / '+task:'')+'  ·  '+state(d.summary,issues)+'  ·  Проверки '+progress(d.summary),
     line(d.goal),'Контекст  '+context[h.status]+' ('+h.status+')']
+  if (d.byWork.length>1) lines.push('По требованиям  '+breakdown(d.byWork))
+  if (task) lines.push('Проверить задачу  verify '+task+'  ·  Всё требование  verify '+d.id)
+  if (d.lastCheckCurrent===false) lines.push('Последняя проверка относится к другому снимку.')
   if (h.status==='git_changed') {
     const before=h.versions[0].git, now=d.git
     const changes:string[]=[]
@@ -147,7 +152,7 @@ export function detail(view:Overview,task?:string) {
   for (const issue of issues.slice(0,8)) lines.push(issue.code+'  '+line(issue.ref)+'  '+line(issue.message))
   if (issues.length>8) lines.push('Ещё причин  '+(issues.length-8))
   for (const debt of d.debts) lines.push('Долг  '+debt.id+(debt.overdue?' (просрочен)':'')+'  '+line(debt.reason))
-  if (h.next) lines.push('Следующий шаг из передачи  '+line(h.next))
+  if (h.next) lines.push('Следующий шаг из передачи '+(h.versions[0].task ?? d.id)+'  '+line(h.next))
   lines.push('История и проверки  status '+(task ?? d.id)+' --json')
   return lines.join('\n')
 }

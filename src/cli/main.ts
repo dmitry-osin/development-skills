@@ -25,15 +25,16 @@ const help = [
   '  status [ID]             Сводка или детали. Неполный список — ненулевой код, ошибки в data.errors (--json)',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '    ID работы не может совпадать с ID вложенной задачи. Для проверки без реализации укажите kind=verification в задаче.',
-  '  resume ID [--brief]     Сравнить с исходной версией',
+  '  resume ID [--brief]     Контекст работы или задачи. links сохраняют область, parent.verify проверяет всё требование.',
   '  parallel ID ID... [--apply PLAN_ID]   Объединить начатые работы для раздельной проверки',
   '  parallel --clear [--apply PLAN_ID]   Вернуть проверку всего дерева',
   '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
   '    Повтор defect/debt вернёт исходный recordId. Другие данные или автор для того же ID — конфликт (код 3).',
   '    Для ручной регрессии укажите afterFailure с recordId исходного отказа в новой записи manual.',
+  '    После старта уточняйте условия в новом черновике. В goal укажите прежние ID работы, revision и ID вопроса.',
   '  run ID --profile P --check C [--task T] [--repeat] [--analysis TEXT] [--apply PLAN_ID]',
   '                         Просмотр или выполнение одной программы. Сверьте executionRoot и excludeDirs.',
-  '  verify ID [--task T] [--brief]  Только готовность к ревью',
+  '  verify ID [--task T] [--brief]  Готовность к ревью. summary по всей области, byWork по требованиям.',
   '    Для отдельной реализации нужен вклад по карте или проверка до и после. См. data.unattributed.',
   '  audit --done            Диагностика локальных заявлений',
   '  audit --required        Только в независимой установке владельца',
@@ -138,8 +139,8 @@ async function main() {
     requireData(!!values.required !== !!values.done, 'Выберите --required или --done')
     if (values.done) {
       command = 'audit --done'
-      const {issues,claims} = diagnose(discover(values.root,values.state).loc)
-      return report(verdictExit(issues),issues.length ? 'blocked' : 'diagnostic_only',{claims},issues)
+      const {issues,...data} = diagnose(discover(values.root,values.state).loc)
+      return report(verdictExit(issues),issues.length ? 'blocked' : 'diagnostic_only',data,issues)
     }
     command = 'audit --required'
     const owner = installedAuthority()
@@ -205,28 +206,36 @@ async function main() {
     const {issues,data} = overview(loc,selected.work,selected.task)
     const conflict = issues.some(isConflict)
     if (values.brief) {
-      const {id,goal,snapshot,summary,blockers,handoff,lastCheck,debts} = data
-      const links = ['status '+id, 'verify '+id, 'resume '+id]
+      const {id,task,goal,revision,snapshot,summary,byWork,blockers,handoff,lastCheck,lastCheckCurrent,debts} = data
+      const key=task ?? id
+      const links = ['status '+key, 'verify '+key, 'resume '+key]
+      const parent=task ? {id,verify:'verify '+id} : undefined
+      const tip=handoff.versions.length===1 ? handoff.versions[0] : undefined
+      const common={id,task,revision,snapshot,summary,links,parent,lastCheckCurrent,
+        changedCount:data.diff.length,sinceCount:tip?.since.length,handoffTask:tip?.task}
       const eol = data.checkoutEol
       const checkoutEol = eol && {lf:eol.lf.length,crlf:eol.crlf.length,
-        hint:'Окончания строк отличаются от передачи. Ожидаемые пути см. в resume '+id+' --json, data.checkoutEol'}
-      const short = {id,goal,snapshot,summary,links,checkoutEol,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,blockers:blockers.map(b=>b.hash),
+        hint:'Окончания строк отличаются от передачи. Ожидаемые пути см. в resume '+key+' --json, data.checkoutEol'}
+      const short = {...common,goal,byWork,next:handoff.next,since:tip?.since,checkoutEol,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,blockers:blockers.map(b=>b.hash),
         handoff:{status:handoff.status,next:handoff.next},lastCheck,debts}
       const argsSize = (value:unknown)=>Buffer.byteLength(JSON.stringify(value,null,2))
       if (argsSize([short,issues])<12000)
         return report(conflict?3:0,'brief',short,issues)
       const codes = [...new Set(issues.map(i=>i.code))]
-      return report(conflict?3:0,'brief',{id,snapshot,summary,links,checkoutEol,truncated:true,
+      const next=handoff.next && handoff.next.length>360 ? handoff.next.slice(0,360)+'…' : handoff.next
+      const lastStatus=lastCheck && ('entry' in lastCheck ?
+        lastCheck.entry.kind==='manual' ? lastCheck.entry.observation.status : undefined : lastCheck.status)
+      return report(conflict?3:0,'brief',{...common,next,lastStatus,workCount:byWork.length,checkoutEol,truncated:true,
         handoff:handoff.status,blockers:blockers.slice(0,8).map(b=>b.hash),
         blockerCount:blockers.length,issueCount:issues.length,codes,debtCount:debts.length,unattributedCount:data.unattributed.length},
-        codes.map(code=>reason(code,id,'См. status '+id)))
+        codes.map(code=>reason(code,key,'См. status '+key)))
     }
     return report(conflict?3:0,conflict?'conflict':'overview',data,issues,
       action==='status' ? ()=>detail({data,issues},selected.task) : undefined)
   }
   const {issues,data} = verify(loc,selected.work,selected.task)
-  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,
-    outcomes:data.outcomes.map(({key,status,caseResult})=>({key,status,caseStatus:caseResult?.status}))} : data
+  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,byWork:data.byWork,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,
+    outcomes:data.outcomes.map(({work,key,status,caseResult})=>({work,key,status,caseStatus:caseResult?.status}))} : data
   return report(verdictExit(issues),issues.length?'blocked':'ready_for_review',result,issues)
 }
 
