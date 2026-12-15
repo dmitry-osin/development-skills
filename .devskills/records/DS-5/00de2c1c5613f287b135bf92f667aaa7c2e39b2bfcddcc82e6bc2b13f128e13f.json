@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "00de2c1c5613f287b135bf92f667aaa7c2e39b2bfcddcc82e6bc2b13f128e13f",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-5",
+  "time": "2026-12-15T02:12:32.754Z",
+  "author": "Codex",
+  "snapshot": "d758a4b5ab0fac34259410ce27533f5731b69290afcc9ac6ff14fb60bc797760",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "d758a4b5ab0fac34259410ce27533f5731b69290afcc9ac6ff14fb60bc797760",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "Сравнение с 4cdbb04 сохранило 36 ID требований, все 36 связей плана и 27 AT. Для D1–D15 сверены протокол аудита, этап, существующие требования и испытания. D10 и D11 — контрольные."
+    }
+  }
+}

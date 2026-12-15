@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "f98fda8b8dd7e3d7dc2d8d0f4aa6252ecfe3df5bc3596117eac52d6396fe63d7",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-5",
+  "time": "2026-12-15T02:12:32.885Z",
+  "author": "Codex",
+  "snapshot": "d758a4b5ab0fac34259410ce27533f5731b69290afcc9ac6ff14fb60bc797760",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "d758a4b5ab0fac34259410ce27533f5731b69290afcc9ac6ff14fb60bc797760",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "Разобраны повтор и конфликт журнала, старый успех до отказа, чужая и общая правка, один и два результата, исключённый выход и изменение входа. Уточнены пределы частичного зачёта, история и решение владельца. Выбор комплекта SET-02 явно вынесен на согласование."
+    }
+  }
+}

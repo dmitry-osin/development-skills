@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "944572af5b919df025b017d8e351e35ea878560a99c9db796973c904830935cb",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-5",
+  "time": "2026-12-15T02:12:33.019Z",
+  "author": "Codex",
+  "snapshot": "d758a4b5ab0fac34259410ce27533f5731b69290afcc9ac6ff14fb60bc797760",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "d758a4b5ab0fac34259410ce27533f5731b69290afcc9ac6ff14fb60bc797760",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "Проверены 76 локальных ссылок, включая 26 якорей, 4 блока JSON и таблицы. В примерах FIX-1 и SAVE-01 1 и 2 обязательства. На входе saved/cancelled пример воспроизводит ошибку, исправленный вариант возвращает partial и оба исхода. git diff HEAD --check чист. Вне DS-5 изменены четыре документа."
+    }
+  }
+}
