@@ -24,7 +24,7 @@ const install = join(out,'kit')
 const files = exec('.', 'git','ls-files','-z','--cached','--others','--exclude-standard',
   'src/**/*.ts','tests/*.mjs','tests/fixtures/FIX-1/*.md','examples/*.md','examples/*.mjs','examples/*.example','examples/*.json','skills/*/SKILL.md',
   'README.md','CHANGELOG.md','docs/*.md','pilot/README.md','pilot/policy.mjs','pilot/check.mjs','pilot/src/*.mjs',
-  'pilot/test/*.mjs','tools/board.mjs','tools/bench.mjs','tools/p0.mjs','tools/p0/*.mjs','package*.json','tsconfig.json').split('\0').filter(Boolean)
+  'pilot/test/*.mjs','tools/board.mjs','tools/bench.mjs','tools/sync-skills.mjs','tools/p0.mjs','tools/p0/*.mjs','package*.json','tsconfig.json').split('\0').filter(Boolean)
 for (const path of files) {
   assert.ok(!/(^|\/)(node_modules|\.env[^/]*|\.git|\.devskills)(\/|$)/.test(path),path)
   mkdirSync(dirname(join(source,path)),{recursive:true})
@@ -32,6 +32,8 @@ for (const path of files) {
 }
 npm(source,'ci','--ignore-scripts','--no-fund','--no-audit','--prefer-offline')
 npm(source,'run','build')
+for (const path of files.filter(p=>p==='src/core/kit.ts' || p.startsWith('skills/')))
+  assert.equal(sha(join(source,path)),sha(path),'Run npm run build to sync '+path)
 function suite(dir) {
   const log = exec(source,process.execPath,'--test','--test-reporter=tap',dir+'/*.test.mjs')
   writeFileSync(join(out,dir.split('/')[0]+'.tap'),log+'\n')

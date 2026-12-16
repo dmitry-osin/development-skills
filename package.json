@@ -1,6 +1,6 @@
 {
   "name": "development-skills",
-  "version": "0.2.0-rc.13",
+  "version": "0.2.0-rc.14",
   "private": true,
   "type": "module",
   "engines": {
@@ -28,11 +28,13 @@
     "pilot/test/*.mjs",
     "tools/board.mjs",
     "tools/bench.mjs",
+    "tools/sync-skills.mjs",
     "tools/p0.mjs",
     "tools/p0/*.mjs"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "version": "node tools/sync-skills.mjs",
+    "build": "node tools/sync-skills.mjs && tsc -p tsconfig.json",
     "test": "npm run build && node --test tests/*.test.mjs",
     "prepack": "npm run build",
     "check:board": "npm run build && node tools/board.mjs",

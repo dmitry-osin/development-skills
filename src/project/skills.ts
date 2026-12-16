@@ -3,14 +3,14 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Failure, hashField, nonempty, list, object, requireData, unique } from '../core/model.js'
-import { version } from '../core/check.js'
+import { skillHashes, version } from '../core/kit.js'
 import type { Location } from './files.js'
 import { plainPath, readJson } from './json.js'
 
 export const clients = ['codex','claude'] as const
 type Agent = typeof clients[number]
-export const skills = ['work','spec','plan','review','audit'] as const
-type Skill = typeof skills[number]
+type Skill = keyof typeof skillHashes
+export const skills = Object.keys(skillHashes) as Skill[]
 type Entry = {agent:Agent,skill:Skill,hash:string|null,previous?:string|null,version?:string}
 
 function skill(value:unknown): Skill {
@@ -22,8 +22,8 @@ function skill(value:unknown): Skill {
 export function source(name:Skill) {
   const file = fileURLToPath(new URL('../../skills/devskills-'+name+'/SKILL.md',import.meta.url))
   const bytes = readFileSync(file)
-  requireData(bytes.toString('utf8').replaceAll('\r\n','\n').startsWith('---\nname: devskills-'+name+'\n'),
-    'Некорректный навык ' + name)
+  requireData(checksum(bytes)===skillHashes[name],
+    'Изменён исходный навык devskills-'+name+'. Проверьте комплект и повторите сборку.')
   return bytes
 }
 
@@ -103,7 +103,7 @@ export function skillState(loc:Location,projectId?:string) {
     const file=pathFor(loc,name,item)
     const path=relative(loc.root,file).split(sep).join('/')
     const hash=current(loc.root,file)
-    const desired=checksum(source(item))
+    const desired=skillHashes[item]
     const status=resourceStatus(row,file,hash,desired)
     return {agent:name,skill:item,path,status,version:row?.version,hash,desired}
   }))

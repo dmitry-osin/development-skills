@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "31f939d74ba8e3e2dccacccf457b3e91e668980a589d6479d102b8ad690b3eb6",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-12",
+  "time": "2026-12-16T01:35:37.302Z",
+  "author": "Codex",
+  "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "doctor, --brief и JSON на компьютере пользователя показали 5/5 current rc.14. Физические пути пяти SymbolicLink ведут в исходный комплект, совпали SHA-256 в локальной и чистой установках. Тесты покрыли junction и битую цель, смену CODEX_HOME, второй каталог, отсутствие версии, другую версию и изменение после сборки."
+    }
+  }
+}

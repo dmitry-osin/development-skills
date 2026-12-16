@@ -10,6 +10,7 @@ import { gitState } from '../project/git.js'
 import { diagnosis, listing, detail, draftText, section, auditText } from './display.js'
 import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
 import { discover, doctor } from '../project/discover.js'
+import { globalCodex } from '../project/global-skills.js'
 import { parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
 import { runCheck } from '../project/run.js'
 import { audit, diagnose, installedAuthority } from '../project/audit.js'
@@ -18,7 +19,7 @@ const help = [
   'Development Skills ' + version,
   'devskills --version [--json]',
   'devskills [--root PATH] [--state EXTERNAL_PATH] [--json] COMMAND',
-  '  doctor [--brief]        Проект, Git, CLI в PATH, навыки и доступ',
+  '  doctor [--brief]        Проект, Git, CLI в PATH, проектные и глобальные навыки Codex, доступ',
   '  init [--agents codex,claude] [--apply PLAN_ID]',
   '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
@@ -164,7 +165,7 @@ async function main() {
     return report(0,values.apply===undefined?'preview':'linked',plan)
   }
   if (action==='doctor') {
-    const data=doctor(loc,via,values.brief)
+    const data={...doctor(loc,via,values.brief),globalCodex:globalCodex(values.brief)}
     return report(0,'diagnosis',data,[],()=>diagnosis(data,!!values.brief))
   }
   if (action === 'init' || action==='update' || action==='uninstall') {

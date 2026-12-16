@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "9b1d862703c7773a87fd9732c3593fac2709749c020eea6ca96765b4c5bdae10",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-12",
+  "time": "2026-12-16T01:35:37.163Z",
+  "author": "Codex",
+  "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "Проверена отдельная копия через npm version 0.2.0-rc.15 --no-git-tag-version --offline. Пять заголовков, версия kit.ts и lock-файл обновились. В репозитории rc.14, все пять SKILL.md прошли quick_validate. Тест проверил повтор без записи, сохранение тела и отказ при чужом заголовке."
+    }
+  }
+}

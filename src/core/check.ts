@@ -2,8 +2,9 @@ import { assess, type Attempt } from './attempt.js'
 import { contribution, failedBefore, manualBefore, manualKey, type Failures } from './evidence.js'
 import type { Partition } from './parallel.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
+import { version } from './kit.js'
 
-export const version = '0.2.0-rc.13'
+export { version }
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {

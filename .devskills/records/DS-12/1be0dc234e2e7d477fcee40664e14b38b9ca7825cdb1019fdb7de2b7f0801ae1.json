@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "1be0dc234e2e7d477fcee40664e14b38b9ca7825cdb1019fdb7de2b7f0801ae1",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-12",
+  "time": "2026-12-16T01:35:37.449Z",
+  "author": "Codex",
+  "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "В отдельном проекте обновил с rc.13 все десять копий для двух клиентов. После preview и apply везде версия rc.14 и эталонный SHA-256, повтор current. Проверены конфликт при локальной правке, отказ при изменении исходника и неизменная готовность при расхождении пользовательской копии во внешнем режиме."
+    }
+  }
+}

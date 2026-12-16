@@ -1,6 +1,8 @@
 ---
 name: devskills-spec
 description: Подготовить или уточнить проверяемое ТЗ, разобрать спорный исход или завести дефект в проекте Development Skills.
+metadata:
+  version: "0.2.0-rc.14"
 ---
 
 Начни с `devskills doctor --json` и `devskills status --json`. Если CLI не в PATH, используй `node <комплект>/dist/cli/main.js`. При внешнем состоянии добавляй `--root PATH --state PATH` во все вызовы. Существующую работу прочитай через `status ID --json`. Сохрани её ID, границы и требования.

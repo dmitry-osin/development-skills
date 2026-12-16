@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "3ce236bbf0c0e1035c2d61cabe20e65def21dddb65a32543b156bf413e5d4a0b",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-12",
+  "time": "2026-12-16T01:35:37.590Z",
+  "author": "Codex",
+  "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+    "observation": {
+      "criterion": "AC-4",
+      "status": "passed",
+      "observed": "npm test 163/163. Автономный check:p0 повторил 163/163 и 8/8 пилота, сверены 130 файлов. SHA-256 архива a2af202fc0ec54bfc62c8f8f1cccc592afd082fc47d9a41a01e115c47b23326d. В C и D имитация с полным набором прошла, без повтора заблокирована. git diff HEAD --check и git diff --cached --check чисты."
+    }
+  }
+}

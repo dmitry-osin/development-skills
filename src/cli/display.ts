@@ -1,5 +1,6 @@
 import { basename } from 'node:path'
 import type { doctor } from '../project/discover.js'
+import type { globalCodex } from '../project/global-skills.js'
 import type { draft, overview, status } from '../project/files.js'
 import { isConflict, type Reason } from '../core/model.js'
 
@@ -61,12 +62,19 @@ function header(d:Diagnosis) {
   })
   const note=kit.status==='conflict' ? '  ·  конфликт, проверьте файлы' :
     kit.status==='update_available' ? '  ·  доступно обновление (update)' : ''
-  lines.push('Навыки  '+(names.join(', ') || (d.external?'внешнее состояние':'не установлены'))+note)
+  lines.push('Навыки проекта  '+(names.join(', ') || (d.external?'внешнее состояние':'не установлены'))+note)
   return lines
 }
 
-export function diagnosis(d:Diagnosis,brief:boolean) {
+export function diagnosis(d:Diagnosis & {globalCodex:ReturnType<typeof globalCodex>},brief:boolean) {
   const lines=header(d)
+  const global=d.globalCodex
+  const matched=global.resources.filter(r=>r.status==='current').length
+  const mismatches=[...new Set(global.resources.filter(r=>r.status!=='current')
+    .map(r=>r.status==='version_mismatch' ? 'версия '+r.version : r.status))]
+  lines.push('Codex (пользователь)  '+(global.status==='not_installed' ? 'навыки не найдены' :
+    matched+'/'+global.resources.length+(global.status==='current' ? '  ·  '+d.version :
+      '  ·  '+mismatches.join(', ')+(brief ? '  ·  см. doctor' : ''))))
   const yes=(value:boolean)=>value?'да':'нет'
   const {tools,capabilities:c}=d
   lines.push('CLI в PATH  Git '+yes(tools.git)+'  ·  Codex '+yes(tools.codexCli)+
@@ -79,6 +87,10 @@ export function diagnosis(d:Diagnosis,brief:boolean) {
   if (!brief) lines.push('Проект  '+line(d.root))
   if (!brief || d.external) lines.push('Данные  '+line(d.state))
   if (!brief) {
+    for (const dir of global.roots) lines.push('Глобальные навыки Codex  '+line(dir))
+    for (const r of global.resources)
+      lines.push('  '+r.root+' / devskills-'+r.skill+'  '+r.status+'  '+(r.version ?? '—')+
+        (r.resolved && r.resolved!==r.path ? '  →  '+line(r.resolved) : ''))
     const g=d.git
     if (g?.available) {
       const eol='counts' in g ? g.counts.lineEndings : g.lineEndings.length

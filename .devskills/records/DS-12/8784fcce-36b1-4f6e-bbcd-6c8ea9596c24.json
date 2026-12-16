@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "8784fcce-36b1-4f6e-bbcd-6c8ea9596c24",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-12",
+  "time": "2026-12-16T01:35:37.735Z",
+  "author": "Codex",
+  "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+  "entry": {
+    "kind": "review",
+    "task": "DS-12",
+    "snapshot": "bda279fa26ac30bfd752ec7a07dd78c0b6a1d85bdf79a2a81b38df434f3102bb",
+    "reviewer": "Codex",
+    "scope": "Саморевью метаданных, сборки, путей и контрольных сумм. Установленные пользовательские файлы только читались, их исходники обновлены через сборку. Диагностика не определяет, какой файл загрузил клиент. Сверена локальная репетиция P0 на Windows, без независимой приёмки.",
+    "findings": []
+  }
+}
