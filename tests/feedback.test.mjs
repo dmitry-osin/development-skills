@@ -45,6 +45,48 @@ test('feedback: idempotent, creates nothing on empty read and never satisfies a 
   assert.notEqual(audit(f.loc,f.owner).exit,0)
 })
 
+for(const external of [false,true]) test('AT-30: independent CLI sessions preserve the handoff and verdict, external='+external,t=>{
+  const f=fixture(t,{external})
+  const call=(...args)=>run([...f.args,...args])
+  const before=call('verify',id)
+  const snapshot=before.data.snapshot
+  const record=entry=>run([...f.args,'record',id,'--input','-'],{snapshot,...entry})
+  const review=record({kind:'review',task:id,reviewer:'test',scope:'README link only',findings:[]})
+  assert.equal(review.exit,0)
+  const verified=call('verify',id)
+  assert.equal(verified.result,'blocked')
+  const handoff=record({kind:'handoff',parents:[],completed:'Reviewed link',remaining:'Test',
+    obstacles:['Device offline'],next:'Repeat on device'})
+  const resume=()=>call('resume',id,'--section','handoff')
+  const saved=resume()
+  assert.deepEqual(saved.data.handoff.heads,[handoff.data.recordId])
+  const stats=()=>call('status','--brief').data.stats
+  const initial=stats()
+  assert.deepEqual(initial.records,{manual:0,defect:0,review:1,handoff:1})
+  assert.equal(list(f).data.total,0)
+  const first=add(f)
+  assert.equal(first.result,'recorded')
+  const entries=list(f).data.groups[0].entries
+  assert.equal(entries[0].id,first.data.id)
+  assert.equal(entries[0].version,version)
+  const retry=add(f)
+  assert.equal(retry.result,'duplicate')
+  assert.equal(retry.data.id,first.data.id)
+  const other=add(f,{...input,reproduction:'При конфликте двух передач'})
+  assert.equal(other.result,'recorded')
+  assert.notEqual(other.data.id,first.data.id)
+  const failed=run([...f.args,'feedback','add','--input','-'],{...input,title:'Другой случай'},
+    ['--permission','--allow-fs-read=*'])
+  assert.equal(failed.exit,3)
+  assert.equal(failed.data?.id,undefined)
+  assert.equal(list(f).data.total,2)
+  assert.deepEqual(readdirSync(dir(f)).sort(),[first.data.id+'.json',other.data.id+'.json'].sort())
+  if(external) assert.equal(existsSync(join(f.root,'.devskills')),false)
+  assert.deepEqual(resume(),saved)
+  assert.deepEqual(stats(),initial)
+  assert.deepEqual(call('verify',id),verified)
+})
+
 test('feedback: collect explicit roots, deduplicate clones, show frequency, scope and highest severity',t=>{
   const a=fixture(t,{external:false}), b=fixture(t,{external:false})
   assert.equal(add(a).exit,0)

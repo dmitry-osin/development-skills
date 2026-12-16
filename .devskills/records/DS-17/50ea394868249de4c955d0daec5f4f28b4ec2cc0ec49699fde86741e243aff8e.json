@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "50ea394868249de4c955d0daec5f4f28b4ec2cc0ec49699fde86741e243aff8e",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-17",
+  "time": "2026-12-16T19:33:39.014Z",
+  "author": "Codex",
+  "snapshot": "75f98e3c086ecbffaff4227f3bcd28fcffc2d903683fa900fa120a53fa861ffa",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "75f98e3c086ecbffaff4227f3bcd28fcffc2d903683fa900fa120a53fa861ffa",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "На двух копиях mushroom-survival с внутренним и внешним хранением проверены повтор с тем же ID, два разных случая одного заголовка, код 3 без ID при отказе. Снимок, хеш ревью, вердикт и журнал неизменны. Оригинальная .devskills сохранила хеш c46220c66b4e2d0fe785c9e2dcccd8d493c22cd2b91354a3f91b7e0f029c0538, Feedback 0. В исходниках игры во время работы менялись project.godot и .idea/workspace.xml. Изолированные копии не зависели от этих изменений."
+    }
+  }
+}

@@ -216,6 +216,44 @@ test('S5 D11: a predeclared verification task can pass separately, without closi
 })
 const bug={kind:'defect',task:fix,id:'BUG-1',key:'AC-1',observed:'Missing',impact:'Broken',
   reproduction:'Open',condition:'Fixed'}
+test('AT-30: the manual examples in help and the work skill record a linked regression',t=>{
+  const f=fixture(t)
+  const help=run(['--help']).data.help
+  const examples=text=>text.split(/\r?\n/).filter(s=>/^\s*\{.*"kind"\s*:\s*"manual"/.test(s)).map(s=>JSON.parse(s))
+  const rows=examples(help)
+  assert.equal(rows.length,2)
+  assert.deepEqual(examples(readFileSync(new URL('../skills/devskills-work/SKILL.md',import.meta.url),'utf8')),rows)
+  const [failure,success]=rows
+  const write=row=>run([...f.args,'record',fix,'--input','-'],row)
+  const before=call(f,'verify',fix).data.snapshot
+  assert.equal(write({kind:'manual',snapshot:before,...failure.observation}).exit,2)
+  const failed=write({...failure,snapshot:before})
+  assert.equal(failed.exit,0)
+  assert.equal(write({...bug,before}).exit,0)
+  f.set('after')
+  const check=call(f,'verify',fix)
+  assert.ok(check.reasons.some(r=>r.code==='REGRESSION_REQUIRED'))
+  assert.equal(success.afterFailure,'RECORD_ID')
+  const retry=write({...success,snapshot:check.data.snapshot,afterFailure:failed.data.recordId})
+  assert.equal(retry.exit,0)
+  const result=call(f,'verify',fix)
+  assert.equal(result.data.summary.passed,1)
+  assert.deepEqual(result.reasons.map(r=>r.code),['BLOCKER'])
+  assert.equal(result.result,'blocked')
+})
+
+test('AT-30: a single scoped manual check still requires its full obligation key',t=>{
+  const f=setup(t,two())
+  const {snapshot,outcomes}=call(f,'verify',id).data
+  const [check]=outcomes.filter(o=>o.key===seen.key)
+  const entry={kind:'manual',snapshot,observation:{...observation,status:'failed',observed:'Wrong heading'}}
+  const write=()=>run([...f.args,'record',id,'--input','-'],entry)
+  assert.equal(write().exit,2)
+  entry.observation.key=check.key
+  assert.equal(write().exit,0)
+  assert.equal(call(f,'verify',id).data.outcomes.find(o=>o.key===check.key).status,'failed')
+})
+
 test('S2 D2: manual B/A/B requires a fresh link, a replay and an owner resolution cannot substitute',t=>{
   const f=fixture(t)
   f.set('after')

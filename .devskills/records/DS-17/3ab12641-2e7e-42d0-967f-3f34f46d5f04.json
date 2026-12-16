@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "3ab12641-2e7e-42d0-967f-3f34f46d5f04",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-17",
+  "time": "2026-12-16T19:33:57.796Z",
+  "author": "Codex",
+  "snapshot": "75f98e3c086ecbffaff4227f3bcd28fcffc2d903683fa900fa120a53fa861ffa",
+  "entry": {
+    "kind": "review",
+    "task": "DS-17",
+    "snapshot": "75f98e3c086ecbffaff4227f3bcd28fcffc2d903683fa900fa120a53fa861ffa",
+    "reviewer": "Codex",
+    "scope": "Саморевью реализации S16 и проверка записей AT-30. Уточнены приоритет журнала перед Feedback, обработка отказов, формат observation и ключи проверок. Профиль пользователя не менялся. Реальное личное правило и Claude Code не испытаны. Полная матрица AT-30 открыта, независимой приёмки нет.",
+    "findings": []
+  }
+}
