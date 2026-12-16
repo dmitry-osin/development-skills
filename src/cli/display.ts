@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 import { compact } from './diagnostics.js'
 import type { doctor } from '../project/discover.js'
 import type { globalCodex } from '../project/global-skills.js'
-import type { draft, overview, status } from '../project/files.js'
+import type { draft, overview, status, storedHistory } from '../project/files.js'
 import { isConflict, type Reason } from '../core/model.js'
 
 type Diagnosis = ReturnType<typeof doctor>
@@ -85,6 +85,13 @@ export function diagnosis(d:Diagnosis & {globalCodex:ReturnType<typeof globalCod
     'Укажите корень через --root':'Проект не подключён. Просмотрите init.')
   else lines.push('Доступ  чтение '+yes(c.read)+'  ·  запись '+yes(c.record)+'  ·  запуск '+yes(c.run)+
     '  ·  установка навыков '+yes(c.skills))
+  const advice=d.directoryAdvice
+  if (advice) {
+    if (advice.excludeDirs.length) lines.push('Исключены  '+advice.excludeDirs.map(line).join(', '))
+    for (const dir of advice.directories)
+      if (dir.status!=='excluded') lines.push(dir.path+'  '+dir.message)
+    if (!brief || !d.initialized || advice.excludeDirs.length || advice.directories.length) lines.push(advice.notice)
+  }
   if (!brief) lines.push('Проект  '+line(d.root))
   if (!brief || d.external) lines.push('Данные  '+line(d.state))
   if (!brief) {
@@ -191,6 +198,19 @@ export function listing(d:Diagnosis,data:List) {
   if (data.works.some(w=>w.handoff==='git_changed'))
     lines.push('«Изменился Git» означает, что снимок работы и результаты ревью сохранились.')
   lines.push('Подробности  status ID')
+  return lines.join('\n')
+}
+
+export function historyText(d:ReturnType<typeof storedHistory>,message:string) {
+  const dirs=(paths:string[])=>paths.map(line).join(', ') || 'нет'
+  const lines=[d.id+'  ·  Только история работы. Текущая оценка недоступна.',line(d.goal),
+    'INVALID_DATA  '+message,'Исключения в базе  '+dirs(d.excludeDirs),
+    'Исключения сейчас  '+dirs(d.currentExcludeDirs),'Записей  '+d.recordCount+'  ·  Запусков  '+d.runCount]
+  if (d.latestRecord) lines.push('Последняя запись  '+line(d.latestRecord))
+  if (d.next) lines.push('Из прежней передачи  '+line(d.next))
+  else lines.push(d.heads.length?'Конфликт передач':'Нет передачи')
+  lines.push('Сохранённые данные  status '+d.id+' --json',
+    'При новых условиях согласуйте отдельную работу и повторите проверки.')
   return lines.join('\n')
 }
 

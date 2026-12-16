@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "c0d59399fd847239f0743b5128a8b28fe3ccda75d1aa49cba5de5856b5270eb5",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-15",
+  "time": "2026-12-16T18:47:57.635Z",
+  "author": "Codex",
+  "snapshot": "7dffd7e8cbe5dba14c5862ffa241bf57d1173acc90c5d9413910dd3f5a78b24d",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "7dffd7e8cbe5dba14c5862ffa241bf57d1173acc90c5d9413910dd3f5a78b24d",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "Windows, npm test 175/175, офлайн P0 175/175 и 8/8, чистая установка, учебные циклы D и C. Проверены пять навыков и git diff --check. Хеши манифеста и журнала игры до и после совпали. См. reports/s14-windows.md."
+    }
+  }
+}

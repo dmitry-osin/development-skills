@@ -7,12 +7,12 @@ import { parseArgs } from 'node:util'
 import { digest, failureOf, identifier, isConflict, nonempty, reason, requireData, verdictExit, type Reason } from '../core/model.js'
 import { install } from '../project/install.js'
 import { gitState } from '../project/git.js'
-import { diagnosis, listing, detail, draftText, section, auditText } from './display.js'
+import { diagnosis, listing, detail, draftText, section, auditText, historyText } from './display.js'
 import { compact } from './diagnostics.js'
 import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
-import { discover, doctor } from '../project/discover.js'
+import { directoryAdvice, discover, doctor } from '../project/discover.js'
 import { globalCodex } from '../project/global-skills.js'
-import { parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
+import { config, ExclusionsChanged, storedHistory, parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
 import { runCheck } from '../project/run.js'
 import { audit, diagnose, installedAuthority } from '../project/audit.js'
 
@@ -25,6 +25,8 @@ const help = [
   '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
   '  status [ID] [--brief]   Сейчас и при передаче. Неполный список — ненулевой код, ошибки в data.errors (--json)',
+  '    При смене excludeDirs адресный status показывает только историю работы и возвращает код 2.',
+  '    doctor и предпросмотр init показывают каталоги .idea, .godot и build без изменения исключений.',
   '    --brief группирует пути вне области и карты. Все причины доступны без --brief с --json.',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '    ID работы не может совпадать с ID вложенной задачи. Для проверки без реализации укажите kind=verification в задаче.',
@@ -171,7 +173,9 @@ async function main() {
     return report(0,'diagnosis',data,[],()=>diagnosis(data,!!values.brief))
   }
   if (action === 'init' || action==='update' || action==='uninstall') {
-    const plan = install(loc,action,values.agents,values.apply)
+    const installed = install(loc,action,values.agents,values.apply)
+    const plan = action==='init' && values.apply===undefined ?
+      {...installed,directoryAdvice:directoryAdvice(loc,installed.projectId?config(loc):undefined)} : installed
     if (plan.conflicts.length) return report(3,'blocked',plan,
       plan.conflicts.map(path=>reason('INSTALL_CONFLICT',path,'Чужой или изменённый навык')))
     const result = action==='update' ? (plan.changes.length ? 'updated' : 'current') :
@@ -191,7 +195,7 @@ async function main() {
       return {...w,issues:reasons,fileIssues}
     })} : data
     return report(exit,data.incomplete?'incomplete':conflicts.length?'conflict':'list',result,[...conflicts,...reasons],
-      ()=>listing(doctor(loc,via,true,git),data))
+      ()=>listing(doctor(loc,via,true,git,false),data))
   }
   scope = {work:identifier(id),task:values.task}
   if (action === 'run') {
@@ -217,7 +221,15 @@ async function main() {
   const selected = resolveSelection(loc,id,values.task)
   scope = selected
   if (action==='resume' || action==='status') {
-    const {issues,data} = overview(loc,selected.work,selected.task)
+    let view:ReturnType<typeof overview>
+    try { view=overview(loc,selected.work,selected.task) }
+    catch (error) {
+      if (action!=='status' || !(error instanceof ExclusionsChanged) || error.base.work.id!==selected.work) throw error
+      const saved=storedHistory(loc,error,values.brief)
+      return report(error.exit,'error',saved,[reason(error.code,selected.work,error.message)],
+        ()=>historyText(saved,error.message))
+    }
+    const {issues,data} = view
     const conflict = issues.some(isConflict)
     if (values.section) {
       const {fileIssues,reasons}=compact(issues,id)

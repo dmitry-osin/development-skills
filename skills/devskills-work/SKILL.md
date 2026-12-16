@@ -2,10 +2,12 @@
 name: devskills-work
 description: Начать, возобновить по ID или передать следующей сессии реализацию задачи Development Skills с проверкой изменений и результатов. Записать замечание о работе Development Skills.
 metadata:
-  version: "0.2.0-rc.15"
+  version: "0.2.0-rc.16"
 ---
 
-Используй `devskills` или `node <комплект>/dist/cli/main.js`. Проверь `doctor --json`. При внешнем состоянии передавай `--root PATH --state PATH` во всех командах. Если ID неизвестен, прочитай `status --brief --json`. При `incomplete` покажи ошибки `data.errors` и продолжай только в доступной области. Согласованный старт новой работы зафиксируй через `resume ID --start` до первой правки.
+Используй `devskills` или `node <комплект>/dist/cli/main.js`. Проверь `doctor --json`. При внешнем состоянии передавай `--root PATH --state PATH` во всех командах. Если ID неизвестен, прочитай `status --brief --json`. При `incomplete` покажи ошибки `data.errors` и продолжай только в доступной области. Перед стартом сверь `data.directoryAdvice` с входами работы. Не меняй `excludeDirs` автоматически. Согласованный старт новой работы зафиксируй через `resume ID --start` до первой правки.
+
+При отказе из-за смены исключений прочитай `status ID --json`. Код 2 с `data.historyOnly=true` даёт только прежний журнал работы. Не продолжай её по старому результату. Для новых условий согласуй отдельный ID со ссылкой на прежнюю ревизию и повтори проверки.
 
 Для начатой работы или задачи начни с `resume ID --brief --json`. Сверь `scope.work`, `scope.task`, `summary`, `byWork`, причины и ближайшее действие. Следуй `data.links` с теми же параметрами проекта и `--json`. При `truncated` или `changed` прочитай `resume ID --section handoff --json`. Для деталей Git, истории и конфликтов используй полный `resume ID --json`. `parent.verify` проверяет требование целиком. При `AMBIGUOUS_ID` не выбирай вариант наугад. Для известной пары используй `verify WORK --task TASK --json`.
 

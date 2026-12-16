@@ -2,7 +2,7 @@
 name: devskills-review
 description: Провести критическое ревью требований, изменений и регрессий по контракту Development Skills, сохранить замечания или границы просмотра.
 metadata:
-  version: "0.2.0-rc.15"
+  version: "0.2.0-rc.16"
 ---
 
 Используй `devskills` либо `node <комплект>/dist/cli/main.js`. Проверь `doctor --json`. Для внешнего состояния указывай `--root PATH --state PATH`. По умолчанию работай на чтение. Для черновика прочитай `status ID --json`. Для начатой работы сопоставь `resume ID --brief --json`, `resume ID --section blockers --json` и `verify ID --json` с фактическим содержимым изменённых файлов. При необходимости прочитай историю через `resume ID --json`.

@@ -165,21 +165,43 @@ function sectionHash(loc: Location, work: Work, documents?:Map<string,string>) {
   return digest(lines.slice(start,end).join('\n').trimEnd())
 }
 
+// Use the very same overlap test for recommendations and for the start gate.
+function overlapsInput(loc:Location, profiles:Profile[], work?:Work) {
+  const required = [...(work?.paths ?? []), ...(work?.source?[work.source.path]:[]),
+    ...(work?.fileMap ?? []).flatMap(f=>[f.path,...f.dependsOn]),
+    ...(work?.criteria ?? []).flatMap(c=>c.checks.flatMap(ch=>ch.artifact ? [ch.artifact] : [])),
+    ...profiles.flatMap(p=>[...p.inputs,...(p.guards ?? [])])]
+    .map(path=>resolve(loc.root,path).toLowerCase())
+  const commands = profiles.flatMap(p=>[resolve(loc.root,p.cwd),
+    ...(p.checks ?? []).flatMap(c=>[c.program,...c.args].map(a=>resolve(loc.root,p.cwd,a)))])
+    .map(path=>path.toLowerCase())
+  return (dir:string)=>{
+    const path = resolve(loc.root,dir).toLowerCase()
+    return required.some(p=>inside(path,p) || inside(p,path)) || commands.some(p=>inside(path,p))
+  }
+}
+
+export function protectedDirectories(loc:Location, settings:ReturnType<typeof config>, dirs:string[]) {
+  const protectedDirs=new Set(dirs.filter(overlapsInput(loc,settings.profiles)))
+  const check=(work:Work,profiles:Profile[])=>{
+    for (const dir of dirs.filter(overlapsInput(loc,profiles,work))) protectedDirs.add(dir)
+  }
+  for (const {id,started} of inventory(loc,(_id,_path,error)=>{throw error})) {
+    check(task(loc,id),[])
+    if (started) {
+      const base=parseBaseline(readJson(basePath(loc,id)))
+      requireData(base.projectId===settings.projectId && base.work.id===id,'Чужая исходная версия')
+      check(base.work,base.profiles ?? [])
+    }
+  }
+  return protectedDirs
+}
+
 function inputs(loc:Location, work: Work, profiles: Profile[], files: Manifest, excludeDirs:string[] = []) {
   if (excludeDirs.length) {
-    const required = [...work.paths, ...(work.source?[work.source.path]:[]),
-      ...(work.fileMap ?? []).flatMap(f=>[f.path,...f.dependsOn]),
-      ...work.criteria.flatMap(c=>c.checks.flatMap(ch=>ch.artifact ? [ch.artifact] : [])),
-      ...profiles.flatMap(p=>[...p.inputs,...(p.guards ?? [])])]
-      .map(path=>resolve(loc.root,path).toLowerCase())
-    const commands = profiles.flatMap(p=>[resolve(loc.root,p.cwd),
-      ...(p.checks ?? []).flatMap(c=>[c.program,...c.args].map(a=>resolve(loc.root,p.cwd,a)))])
-      .map(path=>path.toLowerCase())
-    for (const dir of excludeDirs) {
-      const path = resolve(loc.root,dir).toLowerCase()
-      requireData(!required.some(p=>inside(path,p) || inside(p,path)) && !commands.some(p=>inside(path,p)),
-        'Исключение перекрывает путь работы или проверки: '+dir)
-    }
+    const overlaps=overlapsInput(loc,profiles,work)
+    for (const dir of excludeDirs)
+      requireData(!overlaps(dir),'Исключение перекрывает путь работы или проверки: '+dir)
   }
   validateLinks(work,profiles)
   for (const p of profiles) {
@@ -380,6 +402,42 @@ export function projectRead(loc:Location) {
     programs:()=>commands ??= programs(loc,settings.profiles)}
 }
 
+// Only an addressed status request can project the stored journal from this failure.
+// All other callers, including related work and owner checks, still fail closed.
+export class ExclusionsChanged extends Failure {
+  constructor(readonly base:Baseline,readonly current:string[],path:string) {
+    super(2,'INVALID_DATA','Изменились исключения project.json относительно исходной версии',path)
+  }
+}
+
+export function storedHistory(loc:Location,error:ExclusionsChanged,brief=false) {
+  const {base,current}=error
+  const {projectId,work,files,excludeDirs=[]}=base
+  inputs(loc,work,base.profiles ?? [],files,excludeDirs)
+  validateMap(work,files)
+  requireData(!files.some(([path])=>excludeDirs.some(dir=>path===dir || path.startsWith(dir+'/'))),
+    'В базе есть исключённые пути')
+  const {history,transfers,failures,journal}=records(loc,base)
+  journal.requireConsistent()
+  for (const {entry,id,snapshot} of history) {
+    if ('snapshot' in entry && snapshot!==undefined)
+      requireData(snapshot===entry.snapshot,'Снимок записи не совпадает с содержимым')
+    if (entry.kind==='manual') {
+      manualBefore(entry,failures)
+      // Old UUIDs carry no checksum. For content-addressed observations check the stored ID.
+      if (/^[0-9a-f]{64}$/i.test(id))
+        requireData(id===digest([projectId,work.id,entry]),'Изменено ручное наблюдение '+id)
+    }
+  }
+  const attempts=readHistory(join(loc.state,'runs',work.id),work)
+  const tips=heads(transfers)
+  const tip=tips.length===1 ? transfers.find(t=>t.id===tips[0]) : undefined
+  return {historyOnly:true,projectId,id:work.id,goal:work.goal,baseline:digest(base),revision:digest(work),
+    excludeDirs,currentExcludeDirs:current,recordCount:history.length,runCount:attempts.length,
+    heads:tips,next:tip?.entry.next,latestRecord:history.at(-1)?.time,
+    ...(!brief?{history,attempts}:{})}
+}
+
 export function inspect(loc: Location, id: string, focus?: string|Map<string,string[]>, running = false, view=projectRead(loc)) {
   const {projectId,profiles,excludeDirs} = view.settings
   const path=basePath(loc,id)
@@ -387,7 +445,7 @@ export function inspect(loc: Location, id: string, focus?: string|Map<string,str
   requireData(base.projectId === projectId && base.work.id === id, 'Чужая исходная версия')
   const work = task(loc, id)
   if (digest(base.excludeDirs ?? [])!==digest(excludeDirs))
-    throw new Failure(2,'INVALID_DATA','Изменились исключения project.json относительно исходной версии',path)
+    throw new ExclusionsChanged(base,excludeDirs,path)
   const files = view.files()
   inputs(loc,base.work,base.profiles ?? [],base.files,excludeDirs)
   validateMap(base.work,base.files)

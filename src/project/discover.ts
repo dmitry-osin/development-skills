@@ -3,7 +3,7 @@ import { accessSync, constants, lstatSync, readdirSync, realpathSync } from 'nod
 import { dirname, join } from 'node:path'
 import { Failure, requireData } from '../core/model.js'
 import { version } from '../core/check.js'
-import { location, plainPath, config, type Location } from './files.js'
+import { location, plainPath, config, protectedDirectories, type Location } from './files.js'
 import { executable, gitState } from './git.js'
 
 export function discover(root?: string, state?: string, diagnostic=false) {
@@ -37,7 +37,37 @@ export function writable(path:string) {
   } catch { return false }
 }
 
-export function doctor(loc:Location,via:string,brief=false,state=gitState(loc)) {
+// Advisory only. Never traverse candidate directories or follow a link.
+export function directoryAdvice(loc:Location,settings?:ReturnType<typeof config>) {
+  const excludeDirs=settings?.excludeDirs ?? []
+  const notice='Файлы новых каталогов тоже попадут в снимок, если путь не исключён. .gitignore не меняет excludeDirs.'+
+    ' Смена excludeDirs блокирует проверку работ с прежними исключениями. История доступна через status ID.'
+  const messages={
+    included:'Изменения делают проверки неактуальными. До старта проверьте, можно ли исключить каталог без потери входов.',
+    protected:'Путь нужен работе или профилю. Не исключайте его.',
+    unknown:'Не удалось проверить все входы. Не меняйте исключения до сверки.',
+    excluded:'Каталог исключён из снимка.',
+    conflict:'Исключение пересекается с известным входом. Проверьте конфигурацию и базы.'
+  }
+  const names=new Set(readdirSync(loc.root))
+  const found=['.idea','.godot','build'].filter(dir=>names.has(dir) &&
+    lstatSync(join(loc.root,dir),{throwIfNoEntry:false})?.isDirectory())
+  let protectedDirs:Set<string>|undefined
+  try {
+    protectedDirs=settings && found.length ? protectedDirectories(loc,settings,found) : new Set()
+  } catch {
+    // A broken draft must not stop doctor or produce an unsafe recommendation.
+  }
+  const directories=found.map(path=>{
+    const excluded=excludeDirs.includes(path)
+    const status=!protectedDirs?'unknown':protectedDirs.has(path)?(excluded?'conflict':'protected'):
+      excluded?'excluded':'included'
+    return {path,status,message:messages[status]}
+  })
+  return {excludeDirs,directories,notice}
+}
+
+export function doctor(loc:Location,via:string,brief=false,state=gitState(loc),includeAdvice=true) {
   const file = join(loc.state,'project.json')
   plainPath(file)
   const known = !!lstatSync(file,{throwIfNoEntry:false})
@@ -57,7 +87,7 @@ export function doctor(loc:Location,via:string,brief=false,state=gitState(loc)) 
   tools.codexCli=tools.codex
   tools.claudeCli=tools.claude
   return {...loc,via,version,projectId,excludeDirs:settings?.excludeDirs,initialized:known,tools,git:git ?? null,
-    occupied,rootWritable,stateWritable,
+    occupied,rootWritable,stateWritable,directoryAdvice:includeAdvice?directoryAdvice(loc,settings):undefined,
     skills:brief ? {...kit,resources:kit.resources.map(({agent,skill,status,version})=>({agent,skill,status,version}))} : kit,
     capabilities:{explicitRootRequired:via==='cwd',read:known,record:known && stateWritable,
       skills:!occupied && !loc.external && rootWritable && stateWritable && writable(join(loc.root,'.agents')) && writable(join(loc.root,'.claude')),

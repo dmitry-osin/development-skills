@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "47aa034e2e617971ecb88ab823639f1317323880f30de02e4863827864bc614d",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-15",
+  "time": "2026-12-16T18:47:57.328Z",
+  "author": "Codex",
+  "snapshot": "7dffd7e8cbe5dba14c5862ffa241bf57d1173acc90c5d9413910dd3f5a78b24d",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "7dffd7e8cbe5dba14c5862ffa241bf57d1173acc90c5d9413910dd3f5a78b24d",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "AT-28 и DS-F14. На rc.15 у FOREST-09 подстановка исходного хеша workspace.xml в памяти дала 1/1 вместо 0/1. На rc.16 doctor и init видят .idea и оба исключения. На двух копиях с Git индекс сохранил зачёт, .gitignore и код дали отказ, изменение IDE не влияло только при явном исключении. Проверены также проект без Git и известные входы."
+    }
+  }
+}
