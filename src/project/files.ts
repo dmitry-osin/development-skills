@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, linkSync, lstatSync, unlinkSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { continuation, handoffInput, heads, parseContext, type Transfer } from '../core/handoff.js'
+import { continuation, handoffInput, heads, parseContext, progressAt, type Transfer } from '../core/handoff.js'
 import { requirements } from '../core/spec.js'
 import { gitState } from './git.js'
 import { JournalIndex, slot } from './journal.js'
@@ -408,7 +408,7 @@ export function inspect(loc: Location, id: string, focus?: string|Map<string,str
   result.issues.push(...issues,...journal.conflicts)
   const tips = heads(transfers)
   if (tips.length>1) result.issues.push(reason('HANDOFF_CONFLICT',id,'Продолжения требуют сверки'))
-  return {...result,plan:base.work,base,files,runFiles:part?.files ?? files,history,transfers,tips,journal,failures}
+  return {...result,plan:base.work,base,files,runFiles:part?.files ?? files,entries,history,transfers,tips,journal,failures}
 }
 
 type Unavailable = (id:string,path:string,error:unknown)=>void
@@ -562,9 +562,12 @@ function checkoutEol(loc:Location,previous:Manifest,files:Manifest) {
 }
 
 export function overview(loc: Location,id:string,focus?:string,git=gitState(loc),view?:ReturnType<typeof projectRead>) {
-  const {data,issues,files,base,history,transfers,workReview} = verify(loc,id,focus,true,view)
+  const {data,issues,files,base,entries,history,transfers,workReview} = verify(loc,id,focus,true,view)
   const handoff = continuation(transfers,files,git,{...data,review:workReview})
   const tip = handoff.heads.length===1 && transfers.find(t=>t.id===handoff.heads[0])
+  // Related works have independent handoffs. Do not mix their snapshots into one count.
+  const atHandoff=tip && !data.related.length && !issues.some(i=>i.code==='RECORD_CONFLICT') ?
+    progressAt(tip,base,data.snapshot,data.scope,entries,data.attempts,history) : null
   const eol = tip && !view ? checkoutEol(loc,tip.context.files,files) : undefined
   if (issues.some(i=>i.code==='RUN_CONFLICT' || i.code==='RECORD_CONFLICT' || i.code==='SKILL_MISMATCH') &&
       (handoff.status==='current' || handoff.status==='git_changed'))
@@ -575,7 +578,7 @@ export function overview(loc: Location,id:string,focus?:string,git=gitState(loc)
   const lastCheck = !lastRun || (lastManual && lastManual.time>lastRun.time) ? lastManual : lastRun
   const lastCheckCurrent=lastCheck && ('entry' in lastCheck && lastCheck.entry.kind==='manual' ?
     lastCheck.entry.snapshot : lastCheck.snapshot)===data.snapshot
-  return {issues,data:{...data,id,task:focus,git:git ?? null,initialGit:base.git ?? null,handoff,lastCheck,lastCheckCurrent,history,checkoutEol:eol}}
+  return {issues,data:{...data,id,task:focus,git:git ?? null,initialGit:base.git ?? null,handoff,atHandoff,lastCheck,lastCheckCurrent,history,checkoutEol:eol}}
 }
 
 export function draft(loc:Location,id:string) {
@@ -616,7 +619,8 @@ export function status(loc:Location,git=gitState(loc)) {
     check(id)
     const {issues,data} = overview(loc,id,undefined,git,view)
     return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,byWork:data.byWork,claims:data.claims,unattributed:data.unattributed,
-      handoff:data.handoff.status,next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
+      handoff:data.handoff.status,atHandoff:data.atHandoff,reviewSummary:data.reviewSummary,
+      next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
   }
   const works = []
   for (const {id,started} of inventory(loc,unavailable)) {

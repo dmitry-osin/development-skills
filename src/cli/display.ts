@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { compact } from './diagnostics.js'
 import type { doctor } from '../project/discover.js'
 import type { globalCodex } from '../project/global-skills.js'
 import type { draft, overview, status } from '../project/files.js'
@@ -12,7 +13,7 @@ type Summary = Overview['data']['summary']
 // Project a verified scope. Never infer a pass or reuse evidence across work IDs.
 export function section(data:Overview['data'],name:string) {
   const {id,task,snapshot,summary,reviewSummary,blockers,handoff}=data
-  const common={id,task,snapshot,summary,reviewSummary,blockerCount:blockers.length}
+  const common={id,task,snapshot,summary,atHandoff:data.atHandoff,reviewSummary,blockerCount:blockers.length}
   if (name==='blockers') return {...common,blockers}
   if (name==='handoff') {
     const versions=handoff.versions.map(({since,runs,git,...tip})=>
@@ -114,11 +115,28 @@ function table(rows:string[][]) {
   return rows.map(row=>row.map((v,i)=>i===row.length-1 ? v : v.padEnd(widths[i])).join('  ')).join('\n')
 }
 
-const progress=(s:Summary)=>s.passed+'/'+s.total
+const progress=(s:Pick<Summary,'passed'|'total'>)=>s.passed+'/'+s.total
+function fileLines(files:ReturnType<typeof compact>['fileIssues']) {
+  if (!files) return []
+  const lines=['Пути вне области или карты  '+files.paths+'  ·  '+
+    Object.entries(files.counts).map(([code,n])=>code+' '+n).join(', ')]
+  for (const g of files.groups)
+    lines.push('  '+line(g.path)+'  '+g.count+(g.codes.length===Object.keys(files.counts).length?'':'  '+g.codes.join(', ')))
+  if (files.other) lines.push('  Другие пути  '+files.other)
+  return lines
+}
 export function auditText(data:{summary:Summary},rows:{work:string,task:string,issues:Reason[]}[]) {
   const groups=new Map<string,{label:string,tasks:Set<string>}>()
   for (const {work,task,issues} of rows) {
-    for (const {code,ref,message} of issues) {
+    const {rest,fileIssues,paths}=compact(issues,work)
+    if (fileIssues) {
+      // The top groups can look identical even when the underlying files differ.
+      const key=JSON.stringify([work,[...paths].map(([path,codes])=>[path,[...codes].sort()])])
+      const group=groups.get(key) ?? {label:work+'  '+fileLines(fileIssues).join('\n'),tasks:new Set<string>()}
+      group.tasks.add(task)
+      groups.set(key,group)
+    }
+    for (const {code,ref,message} of rest) {
       // Only remove the dependency path for obligation-level diagnostics.
       const detail=['STALE','MISSING_OBSERVATION','PENDING','UNAVAILABLE','FAILED','DUPLICATE','MISSING_ARTIFACT'].includes(code)
         ? message.replace(/^[\w-]+(?: → [\w-]+)* — /,'') : message
@@ -148,16 +166,16 @@ export function listing(d:Diagnosis,data:List) {
       lines.push(line(e.id)+'  '+e.code+'  '+line(e.path)+'  '+line(e.message))
   }
   if (!data.works.length) return (data.incomplete ? lines : [...lines,'','Работ пока нет.']).join('\n')
-  const rows=[['ID','Проверки','Состояние','Контекст']]
+  const rows=[['ID','Сейчас','Состояние','Контекст','При передаче']]
   const notes:string[]=[]
   const groups=new Set<string>()
   let blocked=0,debts=0,overdue=0
   for (const w of data.works) {
     if (!w.summary) {
-      rows.push([w.id,'—','Черновик','—'])
+      rows.push([w.id,'—','Черновик','—','—'])
       continue
     }
-    rows.push([w.id,progress(w.summary),state(w.summary,w.issues),context[w.handoff]])
+    rows.push([w.id,progress(w.summary),state(w.summary,w.issues),context[w.handoff],w.atHandoff?progress(w.atHandoff):'—'])
     if (w.byWork.length>1) notes.push(w.id+'  По требованиям  '+breakdown(w.byWork))
     if (w.parallel) groups.add(w.parallel.id)
     if (w.unattributed.length) notes.push(w.id+'  Вклад не подтверждён отдельно для '+w.unattributed.join(', '))
@@ -186,9 +204,12 @@ export function detail(view:Overview,task?:string) {
   const h=d.handoff
   const lines=[d.id+(task?' / '+task:'')+'  ·  '+state(d.summary,issues)+'  ·  Проверки '+progress(d.summary),
     line(d.goal),'Контекст  '+context[h.status]+' ('+h.status+')']
+  if (d.atHandoff) lines.push('Проверки при передаче  '+progress(d.atHandoff)+'  ·  Сейчас  '+progress(d.summary))
+  else if (h.versions.length) lines.push('Нет однозначной сводки проверок при передаче для этой области.')
   if (d.byWork.length>1) lines.push('По требованиям  '+breakdown(d.byWork))
   if (d.reviewSummary.total) lines.push('Ревью на текущем снимке  '+d.reviewSummary.current+'/'+d.reviewSummary.total+
     '  ·  Сохранено замечаний  '+d.reviewSummary.findings)
+  else lines.push('Нет сохранённого ревью.')
   if (d.blockers.length) lines.push('Подробности блокировок  resume '+(task ?? d.id)+' --section blockers')
   if (task) lines.push('Проверить задачу  verify '+task+'  ·  Всё требование  verify '+d.id)
   if (d.lastCheckCurrent===false) lines.push('Последняя проверка относится к другому снимку.')
@@ -213,8 +234,10 @@ export function detail(view:Overview,task?:string) {
   if (d.parallel) lines.push('Параллельно  '+d.parallel.peers.join(', ')+'  ·  Изменений соседних работ '+d.parallel.foreign.length)
   if (d.skillChanges.length) lines.push('Обновлено файлов навыков  '+d.skillChanges.length)
   if (d.unattributed.length) lines.push('Вклад не подтверждён отдельно для '+d.unattributed.join(', '))
-  for (const issue of issues.slice(0,8)) lines.push(issue.code+'  '+line(issue.ref)+'  '+line(issue.message))
-  if (issues.length>8) lines.push('Ещё причин  '+(issues.length-8))
+  const {rest,fileIssues}=compact(issues,task ?? d.id)
+  for (const issue of rest.slice(0,8)) lines.push(issue.code+'  '+line(issue.ref)+'  '+line(issue.message))
+  if (rest.length>8) lines.push('Ещё причин  '+(rest.length-8))
+  lines.push(...fileLines(fileIssues))
   for (const debt of d.debts) lines.push('Долг  '+debt.id+(debt.overdue?' (просрочен)':'')+'  '+line(debt.reason))
   if (h.next) lines.push('Следующий шаг из передачи '+(h.versions[0].task ?? d.id)+'  '+line(h.next))
   lines.push('История и проверки  status '+(task ?? d.id)+' --json')

@@ -1,6 +1,7 @@
-import { changes } from './check.js'
+import { changes, compatible, environment, manualAt, reviewEvidence } from './check.js'
+import { assess, type Attempt } from './attempt.js'
 import { digest, identifier, list, nonempty, object, parseGit, parseManifest,
-  hashField, requireData, unique, type Work, type Manifest, type GitState } from './model.js'
+  hashField, requireData, unique, obligations, type Baseline, type Entry, type Work, type Manifest, type GitState } from './model.js'
 
 export function handoffInput(input:unknown,work:Work) {
   const h = object(input,['kind','snapshot','parents','completed','remaining','obstacles','next'],
@@ -25,6 +26,46 @@ export function parseContext(input:unknown) {
 
 export type Transfer = {id:string,time:string,author:string,entry:ReturnType<typeof handoffInput>,
   context:ReturnType<typeof parseContext>}
+
+// Historical display only. Neither current outcomes nor owner decisions use this projection.
+export function progressAt(tip:Transfer,base:Baseline,current:string,scope:string[],entries:Entry[],attempts:Attempt[],
+    history:{time:string,entry:Entry|Transfer['entry']}[]) {
+  const plan=base.work
+  const {runs,review,files}=tip.context
+  const {snapshot}=tip.entry
+  const saved=attempts.slice(0,runs.length)
+  if (runs.some((id,i)=>saved[i]?.runId!==id)) return null
+  const tasks=(plan.tasks ?? [plan]).map(t=>t.id).sort()
+  const matches=(rows:Entry[])=>digest([snapshot,tasks,rows,saved])===review
+  let evidence=reviewEvidence(entries)
+  if (!matches(evidence)) {
+    // Time only selects a candidate. The original ordered review digest must match.
+    const later=new Set(history.filter(r=>Date.parse(r.time)>Date.parse(tip.time)).map(r=>r.entry))
+    evidence=evidence.filter(e=>!later.has(e))
+    if (!matches(evidence)) return null
+  }
+  const checks=obligations(plan).filter(o=>scope.includes(o.task))
+  // A manual observation alone does not identify the original OS and architecture.
+  const runtime=snapshot===current ? environment : saved.find(a=>a.snapshot===snapshot)?.environment
+  let passed=0
+  for (const o of checks) {
+    if (o.type==='manual') {
+      if (manualAt(evidence,o.key,snapshot,o.artifact,files).status!=='passed') continue
+      const profile=base.profiles?.find(p=>p.id===o.profile)
+      if (o.profile && !profile) return null
+      if (profile && (profile.os || profile.arch)) {
+        if (!runtime) return null
+        if (!compatible(profile,runtime)) continue
+      }
+      passed++
+      continue
+    }
+    const rows=saved.filter(a=>a.profile===o.profile && a.check===o.check)
+    const last=rows.at(-1)
+    if (last && assess(rows,snapshot,last.environment,last.command)==='passed') passed++
+  }
+  return {passed,total:checks.length}
+}
 
 export function heads(rows:Transfer[]) {
   const tips = new Set(rows.map(r=>r.id))

@@ -18,15 +18,33 @@ export function changes(before: Manifest, after: Manifest) {
 export type Programs = Record<string,{program:string, binary:string | null, args:string[], format?:string,
   timeoutSeconds:number, cwd:string}>
 
-export function compatible(p: Profile) {
-  return (!p.os || p.os === (process.platform === 'win32' ? 'windows' : process.platform)) &&
-    (!p.arch || p.arch === process.arch)
+export function compatible(p: Profile, runtime=environment) {
+  const [os,arch]=runtime.split('/')
+  return (!p.os || p.os === (os === 'win32' ? 'windows' : os)) && (!p.arch || p.arch === arch)
 }
 
 export function summarize(outcomes:{status:string}[]) {
   const counts:Record<string,number>={}
   for (const o of outcomes) counts[o.status]=(counts[o.status] ?? 0)+1
   return {total:outcomes.length,passed:counts.passed ?? 0,counts}
+}
+
+export function reviewEvidence(entries:Entry[]) {
+  return entries.filter(e => e.kind !== 'note' && (e.kind !== 'claim' || e.status === 'cancelled'))
+}
+
+export function manualAt(entries:Entry[],key:string,snapshot:string,artifact:string|undefined,files:Manifest) {
+  const observations=entries.filter(e=>e.kind==='manual').filter(e=>manualKey(e)===key)
+  const rows=observations.filter(e=>e.snapshot===snapshot)
+  const linked=rows.filter(e=>e.afterFailure)
+  // Only an explicit regression can supersede an earlier pass on identical bytes.
+  const fresh=linked.length===1 && (rows.length===1 ||
+    (rows.length===2 && rows.every(e=>e.observation.status==='passed')))
+  const current=(fresh?linked:rows).map(e=>e.observation)
+  const status=!current.length ? (observations.length ? 'stale' : 'pending') :
+    current.length>1 ? 'error' : current[0].status!=='passed' ? 'failed' :
+    artifact && !files.some(([p,h])=>p===artifact && h===current[0].artifact) ? 'error' : 'passed'
+  return {current,status,regression:fresh ? linked[0] : undefined}
 }
 
 export function evaluate(base: Baseline, work: Work, files: Manifest, entries: Entry[], failures:Failures, profiles: Profile[],
@@ -91,18 +109,11 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
     const path = paths.get(o.task)!.join(' → ')
     const problem = (code:string, text:string) => issues.push(reason(code,ref,path + ' — ' + text))
     const profile = profiles.find(p => p.id === o.profile)
-    const observations = entries.filter(e => e.kind === 'manual').filter(e=>manualKey(e)===o.key)
-    const rows = observations.filter(e => e.snapshot === snapshot)
-    const linked=rows.filter(e=>e.afterFailure)
-    // One fresh regression may supersede a prior pass on identical bytes.
-    // Never discard a failure or conceal multiple competing observations.
-    const fresh=linked.length===1 && (rows.length===1 ||
-      (rows.length===2 && rows.every(e=>e.observation.status==='passed')))
-    const current=(fresh?linked:rows).map(e=>e.observation)
+    const {current,status:manualStatus,regression}=manualAt(entries,o.key,snapshot,o.artifact,files)
     const history = attempts.filter(a => a.profile === o.profile && a.check === o.check)
     const latest = history.at(-1)
     const reported = o.case ? latest?.report?.cases.find(c=>c.id===o.case) : undefined
-    let status: string
+    let status: string=manualStatus
     if (o.profile && (!profile || !compatible(profile))) {
       status = 'unavailable'
       problem('UNAVAILABLE','Нет совместимой среды')
@@ -123,22 +134,18 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
         else problem(status.toUpperCase(), reported ? reported.id+' — '+reported.observed : detail)
       }
     } else if (!current.length) {
-      status = observations.length ? 'stale' : 'pending'
-      problem(observations.length ? 'STALE' : 'MISSING_OBSERVATION','Нет актуального наблюдения')
+      problem(status==='stale' ? 'STALE' : 'MISSING_OBSERVATION','Нет актуального наблюдения')
     } else if (current.length !== 1) {
-      status = 'error'
       if (current.some(c => c.status === 'failed')) problem('FAILED','Зафиксировано невыполнение критерия')
       problem('DUPLICATE','Несколько наблюдений для одной версии критерия')
-    } else if (current[0].status !== 'passed') {
-      status = 'failed'
+    } else if (status==='failed') {
       problem('FAILED','Зафиксировано невыполнение критерия')
-    } else if (o.artifact && !files.some(([p,h]) => p === o.artifact && h === current[0].artifact)) {
-      status = 'error'
+    } else if (status==='error') {
       problem('MISSING_ARTIFACT','Недоступен обязательный артефакт')
-    } else status = 'passed'
+    }
     if(status==='passed') {
       if(o.type!=='manual') recovered.set(o.key,failedBefore(o,history))
-      else if(fresh) recovered.set(o.key,[manualBefore(linked[0],failures)!])
+      else if(regression) recovered.set(o.key,[manualBefore(regression,failures)!])
     }
     return {...o,work:plan.id,id:o.criterion,status,path,observations:current,runId:latest?.runId,
       ...(reported && status!=='stale' && profile && compatible(profile) ? {caseResult:reported} : {})}
@@ -172,7 +179,7 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
     for (const [key,failed] of recovered) if(failed.includes(original)) proven.add(key)
   }
   const unattributed=contribution(plan,scope,!!focus,changed,proven,issues)
-  const evidence = entries.filter(e => e.kind !== 'note' && (e.kind !== 'claim' || e.status === 'cancelled'))
+  const evidence = reviewEvidence(entries)
   const scoped = evidence.filter(e=>e.kind!=='question' || relevant(e.item.criterion))
   const review = digest([snapshot,scope,scoped,attempts])
   const workReview = focus ? digest([snapshot,(plan.tasks ?? [plan]).map(t=>t.id).sort(),evidence,attempts]) : review

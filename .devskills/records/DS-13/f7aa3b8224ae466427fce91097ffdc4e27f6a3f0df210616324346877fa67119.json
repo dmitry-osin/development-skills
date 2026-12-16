@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "f7aa3b8224ae466427fce91097ffdc4e27f6a3f0df210616324346877fa67119",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-13",
+  "time": "2026-12-16T13:25:59.252Z",
+  "author": "Codex",
+  "snapshot": "729c50348888903c37fe0edf213d356331d325b57022b5e5b8f21fcf73a3905e",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "729c50348888903c37fe0edf213d356331d325b57022b5e5b8f21fcf73a3905e",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "На базе CAR-05 совпали все 306 причин rc.14 и rc.15 для CAR-01…04. Краткая группировка дала 22 записи. В текущей игре verify CAR-04 в обоих режимах вернул blocked и код 1. Сохранены 4 STALE, 282 пути и оба кода. Тесты охватили пересечения и отдельный BLOCKER."
+    }
+  }
+}

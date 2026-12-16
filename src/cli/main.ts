@@ -8,6 +8,7 @@ import { digest, failureOf, identifier, isConflict, nonempty, reason, requireDat
 import { install } from '../project/install.js'
 import { gitState } from '../project/git.js'
 import { diagnosis, listing, detail, draftText, section, auditText } from './display.js'
+import { compact } from './diagnostics.js'
 import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
 import { discover, doctor } from '../project/discover.js'
 import { globalCodex } from '../project/global-skills.js'
@@ -23,7 +24,8 @@ const help = [
   '  init [--agents codex,claude] [--apply PLAN_ID]',
   '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
-  '  status [ID]             Сводка или детали. Проверяются и черновики. Неполный список — ненулевой код, ошибки в data.errors (--json)',
+  '  status [ID] [--brief]   Сейчас и при передаче. Неполный список — ненулевой код, ошибки в data.errors (--json)',
+  '    --brief группирует пути вне области и карты. Все причины доступны без --brief с --json.',
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '    ID работы не может совпадать с ID вложенной задачи. Для проверки без реализации укажите kind=verification в задаче.',
   '  resume ID [--brief]     Контекст работы или задачи. links сохраняют область, parent.verify проверяет всё требование.',
@@ -93,7 +95,7 @@ async function main() {
   }
   const [action,id] = positionals
   const options = new Map([
-    ['doctor',['brief']], ['init',['apply','agents']], ['update',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief','section']], ['record',['input','author']], ['status',[]],
+    ['doctor',['brief']], ['init',['apply','agents']], ['update',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief','section']], ['record',['input','author']], ['status',['brief']],
     ['board',['cli','input','apply']],['import',['input','apply']],['release',['input']],
     ['verify',['task','brief']], ['audit',['required','done']], ['feedback',['input','brief']],
     ['parallel',['clear','apply']],
@@ -183,7 +185,12 @@ async function main() {
     const errors=data.errors ?? []
     const exit=errors.reduce((max,e)=>Math.max(max,e.exit),conflicts.length?3:0)
     const reasons=errors.map(e=>reason(e.code,e.id,e.path+' — '+e.message))
-    return report(exit,data.incomplete?'incomplete':conflicts.length?'conflict':'list',data,[...conflicts,...reasons],
+    const result=values.brief ? {...data,works:data.works.map(w=>{
+      if (!w.issues) return w
+      const {reasons,fileIssues}=compact(w.issues,w.id)
+      return {...w,issues:reasons,fileIssues}
+    })} : data
+    return report(exit,data.incomplete?'incomplete':conflicts.length?'conflict':'list',result,[...conflicts,...reasons],
       ()=>listing(doctor(loc,via,true,git),data))
   }
   scope = {work:identifier(id),task:values.task}
@@ -212,15 +219,19 @@ async function main() {
   if (action==='resume' || action==='status') {
     const {issues,data} = overview(loc,selected.work,selected.task)
     const conflict = issues.some(isConflict)
-    if (values.section) return report(conflict?3:0,'section',section(data,values.section),issues)
+    if (values.section) {
+      const {fileIssues,reasons}=compact(issues,id)
+      return report(conflict?3:0,'section',{...section(data,values.section),fileIssues},reasons)
+    }
     if (values.brief) {
       const {id,task,goal,revision,snapshot,summary,byWork,blockers,handoff,lastCheck,lastCheckCurrent,debts} = data
       const key=task ?? id
+      const {fileIssues,reasons}=compact(issues,key)
       const links = ['status '+key, 'verify '+key, 'resume '+key]
       const parent=task ? {id,verify:'verify '+id} : undefined
       const tip=handoff.versions.length===1 ? handoff.versions[0] : undefined
       const common={id,task,revision,snapshot,summary,links,parent,lastCheckCurrent,
-        reviewSummary:data.reviewSummary,blockerCount:blockers.length,
+        atHandoff:data.atHandoff,fileIssues,reviewSummary:data.reviewSummary,blockerCount:blockers.length,
         changedCount:data.diff.length,sinceCount:tip?.since.length,handoffTask:tip?.task}
       const eol = data.checkoutEol
       const checkoutEol = eol && {lf:eol.lf.length,crlf:eol.crlf.length,
@@ -228,24 +239,28 @@ async function main() {
       const short = {...common,goal,byWork,next:handoff.next,since:tip?.since,checkoutEol,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,blockers:blockers.map(b=>b.hash),
         handoff:{status:handoff.status,next:handoff.next,heads:handoff.heads},lastCheck,debts}
       const argsSize = (value:unknown)=>Buffer.byteLength(JSON.stringify(value,null,2))
-      if (argsSize([short,issues])<12000)
-        return report(conflict?3:0,'brief',short,issues)
+      const text=action==='status' ? ()=>detail({data,issues},selected.task) : undefined
+      if (argsSize([short,reasons])<12000)
+        return report(conflict?3:0,'brief',short,reasons,text)
       const codes = [...new Set(issues.map(i=>i.code))]
       const next=handoff.next && handoff.next.length>360 ? handoff.next.slice(0,360)+'…' : handoff.next
       const lastStatus=lastCheck && ('entry' in lastCheck ?
         lastCheck.entry.kind==='manual' ? lastCheck.entry.observation.status : undefined : lastCheck.status)
-      return report(conflict?3:0,'brief',{...common,next,lastStatus,workCount:byWork.length,checkoutEol,truncated:true,
+      const reduced={...common,next,lastStatus,workCount:byWork.length,checkoutEol,truncated:true,
         handoff:handoff.status,blockers:blockers.slice(0,8).map(b=>b.hash),
-        issueCount:issues.length,codes,debtCount:debts.length,unattributedCount:data.unattributed.length},
-        codes.map(code=>reason(code,key,'См. status '+key)))
+        issueCount:issues.length,codes,debtCount:debts.length,unattributedCount:data.unattributed.length}
+      return report(conflict?3:0,'brief',reduced,argsSize([reduced,reasons])<12000 ? reasons :
+        codes.map(code=>reason(code,key,'См. status '+key+' --json')),text)
     }
     return report(conflict?3:0,conflict?'conflict':'overview',data,issues,
       action==='status' ? ()=>detail({data,issues},selected.task) : undefined)
   }
   const {issues,data} = verify(loc,selected.work,selected.task)
-  const result = values.brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,byWork:data.byWork,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,
+  const {fileIssues,reasons}=compact(issues,id)
+  const brief=values.brief || (fileIssues && !values.json)
+  const result = brief ? {snapshot:data.snapshot,review:data.review,summary:data.summary,byWork:data.byWork,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,fileIssues,
     outcomes:data.outcomes.map(({work,key,status,caseResult})=>({work,key,status,caseStatus:caseResult?.status}))} : data
-  return report(verdictExit(issues),issues.length?'blocked':'ready_for_review',result,issues)
+  return report(verdictExit(issues),issues.length?'blocked':'ready_for_review',result,brief?reasons:issues)
 }
 
 try {

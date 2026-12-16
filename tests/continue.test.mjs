@@ -80,6 +80,7 @@ test('AT-10: CLI sessions recover exact test, constraints, debt, remaining work 
   assert.ok(!JSON.stringify(after).includes('CONFIDENTIAL'))
   assert.equal(record({...msg,parents:[stored.data.recordId]}).exit,1)
   unlinkSync(join(f.loc.state,'runs',saveId,'000001.json'))
+  assert.equal(call(['resume',saveId]).data.atHandoff,null)
   assert.deepEqual(call(['resume',saveId]).data.handoff.versions[0].missingRuns,[attempt.runId])
 })
 
@@ -120,6 +121,7 @@ test('AT-11/27: merged branches require explicit reconciliation and cannot silen
   const view=resume(f)
   assert.equal(view.exit,3)
   assert.equal(view.data.handoff.status,'conflict')
+  assert.equal(view.data.atHandoff,null)
   assert.deepEqual(view.data.handoff.heads,[left,right].sort())
   assert.equal(view.data.handoff.next,undefined)
   assert.equal(run([...f.args,'status']).exit,3)

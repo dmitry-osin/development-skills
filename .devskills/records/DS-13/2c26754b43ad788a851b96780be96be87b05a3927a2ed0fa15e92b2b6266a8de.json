@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "2c26754b43ad788a851b96780be96be87b05a3927a2ed0fa15e92b2b6266a8de",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-13",
+  "time": "2026-12-16T13:25:59.564Z",
+  "author": "Codex",
+  "snapshot": "729c50348888903c37fe0edf213d356331d325b57022b5e5b8f21fcf73a3905e",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "729c50348888903c37fe0edf213d356331d325b57022b5e5b8f21fcf73a3905e",
+    "observation": {
+      "criterion": "AC-4",
+      "status": "passed",
+      "observed": "Windows x64, npm test 169/169. check:p0 офлайн 169/169, 8/8 и два учебных цикла. Проверены 5 SKILL.md, doctor 5/5 rc.15, git diff --check. Манифест и состояние игры не изменились во время итогового замера. Подробности в reports/s12-s13-windows.md."
+    }
+  }
+}
