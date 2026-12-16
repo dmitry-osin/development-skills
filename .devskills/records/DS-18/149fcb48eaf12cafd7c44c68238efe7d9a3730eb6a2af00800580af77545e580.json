@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "149fcb48eaf12cafd7c44c68238efe7d9a3730eb6a2af00800580af77545e580",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-18",
+  "time": "2026-12-16T19:45:51.126Z",
+  "author": "Codex",
+  "snapshot": "49ffbccddc940d7b43f1695a984b0549d49398bfc74c9e30c12ece821ca383dd",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "49ffbccddc940d7b43f1695a984b0549d49398bfc74c9e30c12ece821ca383dd",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "TEST-05. Сверены devskills-plan и devskills-work. Выполнены команды docs/running-checks.md из рабочего дерева и установленного пакета. GAME-01 даёт 2/4, у rules и transitions общий ID попытки. Простая ручная FIX-1 готова к ревью без профиля и runs. Формат и версии навыков 5/5."
+    }
+  }
+}

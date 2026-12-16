@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "id": "GAME-01",
+  "goal": "Проверить правила раунда, переходы, читаемость счёта и запуск на целевом устройстве.",
+  "paths": [
+    "round.mjs",
+    "checks.mjs"
+  ],
+  "tasks": [
+    {
+      "id": "PLAY",
+      "kind": "verification"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "expected": "За каждый предмет начисляется одно очко, после завершения счёт не меняется.",
+      "checks": [
+        {
+          "type": "cases",
+          "task": "PLAY",
+          "profile": "local",
+          "check": "game",
+          "case": "rules"
+        }
+      ]
+    },
+    {
+      "id": "AC-2",
+      "expected": "После второго предмета раунд завершается, при повторе начинается с нуля.",
+      "checks": [
+        {
+          "type": "cases",
+          "task": "PLAY",
+          "profile": "local",
+          "check": "game",
+          "case": "transitions"
+        }
+      ]
+    },
+    {
+      "id": "AC-3",
+      "expected": "Счёт и итог читаются на узком экране.",
+      "checks": [
+        {
+          "type": "manual",
+          "task": "PLAY",
+          "profile": "local",
+          "check": "visual",
+          "procedure": "В терминале шириной 32 колонки выполнить node round.mjs. Проверить переносы и читаемость счёта на каждом шаге."
+        }
+      ]
+    },
+    {
+      "id": "AC-4",
+      "expected": "На целевом устройстве удаётся завершить и повторить раунд.",
+      "checks": [
+        {
+          "type": "manual",
+          "task": "PLAY",
+          "profile": "local",
+          "check": "device",
+          "procedure": "На согласованном устройстве запустить node round.mjs, сверить завершение со счётом 2 и повтор со счётом 0. Указать устройство и среду."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "local",
+  "cwd": ".",
+  "inputs": [
+    "round.mjs",
+    "checks.mjs"
+  ],
+  "guards": [
+    "checks.mjs"
+  ],
+  "checks": [
+    {
+      "id": "game",
+      "program": "node",
+      "args": [
+        "checks.mjs",
+        "{report}",
+        "{runId}"
+      ],
+      "timeoutSeconds": 15
+    }
+  ]
+}
