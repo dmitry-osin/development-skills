@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "c8e8fe5f5baa0543ac9d1edba3ef04362e783ad9e85d31f6dfa221dbf13a94ea",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-14",
+  "time": "2026-12-16T18:26:20.297Z",
+  "author": "Codex",
+  "snapshot": "b5657af99c4a5c82931c02849d2b11f2c43fa75a40c6dca875241273c1ff8df9",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "b5657af99c4a5c82931c02849d2b11f2c43fa75a40c6dca875241273c1ff8df9",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "Сверены 40 локальных ссылок и якорей, структура таблиц, git diff --check. Все 169 тестов rc.15 прошли. Снимок меняет только docs/requirements.md, docs/plan.md, docs/acceptance.md."
+    }
+  }
+}

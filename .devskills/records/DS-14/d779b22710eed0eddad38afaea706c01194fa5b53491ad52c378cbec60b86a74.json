@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "d779b22710eed0eddad38afaea706c01194fa5b53491ad52c378cbec60b86a74",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-14",
+  "time": "2026-12-16T18:26:20.148Z",
+  "author": "Codex",
+  "snapshot": "b5657af99c4a5c82931c02849d2b11f2c43fa75a40c6dca875241273c1ff8df9",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "b5657af99c4a5c82931c02849d2b11f2c43fa75a40c6dca875241273c1ff8df9",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "Пересчёт по данным прежнего аудита FOREST дал 21 обязательство, 20 наблюдений, 5 передач у 4 работ. Проверены условия частичных данных, локальных повторов, связанных задач, копий проекта, согласия и запрета записи в AT-29…AT-32. Это проверка сценариев ТЗ, без реализации."
+    }
+  }
+}

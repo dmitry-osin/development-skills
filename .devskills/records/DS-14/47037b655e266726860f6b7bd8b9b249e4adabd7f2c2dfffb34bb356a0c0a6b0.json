@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "47037b655e266726860f6b7bd8b9b249e4adabd7f2c2dfffb34bb356a0c0a6b0",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-14",
+  "time": "2026-12-16T18:26:20.007Z",
+  "author": "Codex",
+  "snapshot": "b5657af99c4a5c82931c02849d2b11f2c43fa75a40c6dca875241273c1ff8df9",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "b5657af99c4a5c82931c02849d2b11f2c43fa75a40c6dca875241273c1ff8df9",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "Проверена связь DS-F14…DS-F20 с S14…S18 и AT-28…AT-32. Для всех 45 ID ТЗ есть строки покрытия. При смене исключений предусмотрено ограниченное чтение истории с отказом D4. Условия приёмки не ослаблены."
+    }
+  }
+}
