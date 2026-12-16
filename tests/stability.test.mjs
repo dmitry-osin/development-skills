@@ -100,6 +100,7 @@ for (const kind of ['defect','debt']) {
     const v=call(f,'status',id)
     assert.equal(v.exit,0)
     assert.equal(v.data.history.filter(h=>h.entry.kind===kind).length,2)
+    if(kind==='defect') assert.equal(call(f,'status').data.stats.records.defect,1)
     assert.equal((kind==='defect'?v.data.blockers:v.data.debts).length,1)
     assert.equal(put(f,a).data.recordId,'first')
     assert.deepEqual(journal(f),before)

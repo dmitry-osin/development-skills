@@ -174,6 +174,10 @@ test('S4 D15: diamond includes one leaf per work even with identical keys and ov
   start(f.loc,'SAVE-02')
   f.fix()
   for(const task of ['ROOT','LEAF']) f.add({kind:'claim',task,status:'done'})
+  const project=call(f,'status').data
+  assert.equal(project.stats.checks.total,10)
+  assert.deepEqual(project.stats.checks.counts,{pending:10})
+  assert.equal(project.stats.issuesByCode.MISSING_OBSERVATION,2)
   const v=call(f,'verify','ROOT')
   assert.equal(v.data.summary.total,8)
   assert.equal(v.data.outcomes.filter(o=>o.task==='LEAF').length,2)
@@ -217,6 +221,7 @@ test('S5 D14: a draft with an invalid source section cannot look valid in the li
 
 test('S5 D13: list shares program hashes and the selected Markdown section across linked works',t=>{
   const f=shared(t)
+  f.add({kind:'review',task,snapshot:f.view().data.snapshot,reviewer:'agent',scope:'Read save code',findings:[]})
   const reads=new Map()
   const source=join(f.root,'docs','save.md')
   const read=fs.readFileSync
@@ -231,6 +236,10 @@ test('S5 D13: list shares program hashes and the selected Markdown section acros
       reads.clear()
       const list=status(f.loc,{available:false})
       assert.equal(list.works.length,2)
+      assert.equal(list.stats.works.withoutReview,1)
+      assert.equal(list.stats.records.review,1)
+      assert.equal(list.stats.checks.total,3)
+      assert.ok(list.works.every(w=>w.reviewSummary.total===1))
       for (const row of list.works)
         assert.equal(row.issues.some(i=>i.code==='SOURCE_CHANGED'),changed)
       assert.deepEqual([reads.get(process.execPath),reads.get(source)],[1,2])
@@ -249,6 +258,12 @@ test('S4 D13: one common read per list, fresh next call, independent owner reads
   f.observe()
   f.decide()
   let reads=0
+  let rootReads=0
+  const scan=fs.readdirSync
+  fs.readdirSync=function(path,...args){
+    if(path===f.root) rootReads++
+    return scan(path,...args)
+  }
   const read=fs.readFileSync
   fs.readFileSync=function(file,...args){
     if(file===f.readme) reads++
@@ -258,8 +273,11 @@ test('S4 D13: one common read per list, fresh next call, independent owner reads
   try {
     const list=()=>{
       reads=0
+      rootReads=0
       const rows=status(f.loc,{available:false}).works
       assert.equal(reads,1)
+      // One manifest and one shallow check for the skill registry, regardless of work count.
+      assert.ok(rootReads>0 && rootReads<=2,'root directory reads: '+rootReads)
       assert.equal(rows.length,12)
       for(const row of rows){
         const {issues,data}=overview(f.loc,row.id,undefined,{available:false})
@@ -275,5 +293,5 @@ test('S4 D13: one common read per list, fresh next call, independent owner reads
     assert.equal(reads,2)
     f.set('broken')
     assert.equal(list().summary.counts.stale,1)
-  } finally {fs.readFileSync=read;syncBuiltinESMExports()}
+  } finally {fs.readdirSync=scan;fs.readFileSync=read;syncBuiltinESMExports()}
 })

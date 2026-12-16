@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { folders, id, observation, run, save, work } from './fixture.mjs'
-import { inspect, record, start, verify } from '../dist/project/files.js'
+import { inspect, record, start, status, verify } from '../dist/project/files.js'
 import { install } from '../dist/project/install.js'
 import { version } from '../dist/core/check.js'
 
@@ -117,7 +117,10 @@ test('update: local edits, forged inventory and missing skill fail verification,
   const f=kit(t)
   f.begin()
   f.set('after')
+  const mismatches=()=>status(f.loc,{available:false}).stats.issuesByCode.SKILL_MISMATCH
+  assert.equal(mismatches(),undefined)
   writeFileSync(f.fileSkill,'untrusted')
+  assert.equal(mismatches(),1)
   const check=()=>verify(f.loc,id)
   assert.ok(codes(check()).includes('SKILL_MISMATCH'))
   const rows=read(f.inventory)
@@ -130,6 +133,7 @@ test('update: local edits, forged inventory and missing skill fail verification,
   assert.equal(f.call('doctor').data.skills.resources.find(r=>r.skill==='work').status,'missing')
   assert.ok(codes(check()).includes('SKILL_MISMATCH'))
   f.update()
+  assert.equal(mismatches(),undefined)
   assert.deepEqual(readFileSync(f.fileSkill),f.original)
   assert.deepEqual(check().data.diff,[{path:'README.md',kind:'modified'}])
 })

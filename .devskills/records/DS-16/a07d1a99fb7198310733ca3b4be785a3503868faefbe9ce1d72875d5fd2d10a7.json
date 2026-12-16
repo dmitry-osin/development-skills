@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "a07d1a99fb7198310733ca3b4be785a3503868faefbe9ce1d72875d5fd2d10a7",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-16",
+  "time": "2026-12-16T19:03:00.697Z",
+  "author": "Codex",
+  "snapshot": "2c336d6c4a2d4ff2ce2fd18a97a25829ecd1ba4ae686dd8b145950cbb45c6134",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "2c336d6c4a2d4ff2ce2fd18a97a25829ecd1ba4ae686dd8b145950cbb45c6134",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "DS-F16. Две серии чтения mushroom-survival на rc.16 и rc.17. У 9 работ совпали отказы verify и причины. Пересчёт по файлам подтвердил 21 обязательство, 18 stale, 3 pending, 20 наблюдений, 5 передач. Между сериями изменён Game/Trail.cs, журнал неизменен. npm test 178/178, check:p0 178 и пилот 8, D и C прошли. git diff --check чист. См. reports/s15-windows.md."
+    }
+  }
+}

@@ -2,7 +2,7 @@
 name: devskills-plan
 description: Разложить ТЗ Development Skills на связанные задачи, зависимости, карту файлов, проверки и архитектурное решение.
 metadata:
-  version: "0.2.0-rc.16"
+  version: "0.2.0-rc.17"
 ---
 
 Уточни корень через `devskills doctor --json`. Используй `node <комплект>/dist/cli/main.js` при отсутствии команды. Передавай `--root PATH --state PATH` для внешнего состояния. Прочитай `status ID --json` и только связанные файлы. Укажи пробелы, когда условия или файлы недоступны.

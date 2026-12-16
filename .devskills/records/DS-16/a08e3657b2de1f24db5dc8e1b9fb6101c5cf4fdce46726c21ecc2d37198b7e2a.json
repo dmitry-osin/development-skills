@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "a08e3657b2de1f24db5dc8e1b9fb6101c5cf4fdce46726c21ecc2d37198b7e2a",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-16",
+  "time": "2026-12-16T19:03:00.406Z",
+  "author": "Codex",
+  "snapshot": "2c336d6c4a2d4ff2ce2fd18a97a25829ecd1ba4ae686dd8b145950cbb45c6134",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "2c336d6c4a2d4ff2ce2fd18a97a25829ecd1ba4ae686dd8b145950cbb45c6134",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "WORK-06 и AT-29. В тестах различены отсутствие передачи, неоднозначная история, конфликт, другой снимок и полный счётчик с блокировкой. В кратком тексте один код перечисляет ID работ. FOREST-04 при передаче 3/3 и сейчас 0/3. У FOREST-09 сравнение только с базой."
+    }
+  }
+}

@@ -12,7 +12,7 @@ import { compact } from './diagnostics.js'
 import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
 import { directoryAdvice, discover, doctor } from '../project/discover.js'
 import { globalCodex } from '../project/global-skills.js'
-import { config, ExclusionsChanged, storedHistory, parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
+import { checkStamp, config, ExclusionsChanged, storedHistory, parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
 import { runCheck } from '../project/run.js'
 import { audit, diagnose, installedAuthority } from '../project/audit.js'
 
@@ -25,6 +25,7 @@ const help = [
   '  update [--agents codex,claude] [--apply PLAN_ID]   Обновить установленные навыки',
   '  uninstall [--agents codex,claude] [--apply PLAN_ID]   Отключить навыки',
   '  status [ID] [--brief]   Сейчас и при передаче. Неполный список — ненулевой код, ошибки в data.errors (--json)',
+  '    Без ID сводка доступна в data.stats. В тексте status --brief причины сгруппированы по коду.',
   '    При смене excludeDirs адресный status показывает только историю работы и возвращает код 2.',
   '    doctor и предпросмотр init показывают каталоги .idea, .godot и build без изменения исключений.',
   '    --brief группирует пути вне области и карты. Все причины доступны без --brief с --json.',
@@ -195,7 +196,7 @@ async function main() {
       return {...w,issues:reasons,fileIssues}
     })} : data
     return report(exit,data.incomplete?'incomplete':conflicts.length?'conflict':'list',result,[...conflicts,...reasons],
-      ()=>listing(doctor(loc,via,true,git,false),data))
+      ()=>listing(doctor(loc,via,true,git,false),data,values.brief))
   }
   scope = {work:identifier(id),task:values.task}
   if (action === 'run') {
@@ -244,7 +245,7 @@ async function main() {
       const tip=handoff.versions.length===1 ? handoff.versions[0] : undefined
       const common={id,task,revision,snapshot,summary,links,parent,lastCheckCurrent,
         atHandoff:data.atHandoff,fileIssues,reviewSummary:data.reviewSummary,blockerCount:blockers.length,
-        changedCount:data.diff.length,sinceCount:tip?.since.length,handoffTask:tip?.task}
+        changedCount:data.diff.length,sinceCount:tip?.since.length,snapshotChanged:tip?.snapshotChanged,handoffTask:tip?.task}
       const eol = data.checkoutEol
       const checkoutEol = eol && {lf:eol.lf.length,crlf:eol.crlf.length,
         hint:'Окончания строк отличаются от передачи. Ожидаемые пути см. в resume '+key+' --json, data.checkoutEol'}
@@ -256,9 +257,8 @@ async function main() {
         return report(conflict?3:0,'brief',short,reasons,text)
       const codes = [...new Set(issues.map(i=>i.code))]
       const next=handoff.next && handoff.next.length>360 ? handoff.next.slice(0,360)+'…' : handoff.next
-      const lastStatus=lastCheck && ('entry' in lastCheck ?
-        lastCheck.entry.kind==='manual' ? lastCheck.entry.observation.status : undefined : lastCheck.status)
-      const reduced={...common,next,lastStatus,workCount:byWork.length,checkoutEol,truncated:true,
+      const stamp=checkStamp(lastCheck)
+      const reduced={...common,next,lastStatus:stamp?.status,lastCheckTime:stamp?.time,workCount:byWork.length,checkoutEol,truncated:true,
         handoff:handoff.status,blockers:blockers.slice(0,8).map(b=>b.hash),
         issueCount:issues.length,codes,debtCount:debts.length,unattributedCount:data.unattributed.length}
       return report(conflict?3:0,'brief',reduced,argsSize([reduced,reasons])<12000 ? reasons :

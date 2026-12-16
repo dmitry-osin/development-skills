@@ -5,6 +5,7 @@ import { continuation, handoffInput, heads, parseContext, progressAt, type Trans
 import { requirements } from '../core/spec.js'
 import { gitState } from './git.js'
 import { JournalIndex, slot } from './journal.js'
+import { projectStats } from './statistics.js'
 import { checkNames, taskDefinition } from './selection.js'
 import { parseAttempt } from '../core/attempt.js'
 import { manualBefore, manualKey, type Failures } from '../core/evidence.js'
@@ -348,8 +349,7 @@ function activeGroup(loc:Location,base:Baseline,files:Manifest) {
   return partition(loc.root,base,bases,files,digest(group))
 }
 
-function installedSkills(loc:Location,base:Baseline,files:Manifest) {
-  const kit=skillState(loc,base.projectId)
+function installedSkills(loc:Location,base:Baseline,files:Manifest,kit=skillState(loc,base.projectId)) {
   const issues=kit.resources.filter(r=>r.status!=='current' || r.version!==version).map(r=>
     reason('SKILL_MISMATCH',r.path,r.status==='current' ? 'Обновите версию в реестре через update' :
       'Состояние навыка — '+r.status+'. См. doctor и update'))
@@ -397,8 +397,10 @@ export function parallel(loc:Location,ids:string[],clear:boolean,apply?:string) 
 export function projectRead(loc:Location) {
   const settings=config(loc)
   let tree:Manifest|undefined, commands:Programs|undefined
+  let kit:ReturnType<typeof skillState>|undefined
   return {settings,documents:new Map<string,string>(),
     files:()=>tree ??= manifest(loc,settings.excludeDirs),
+    skills:()=>kit ??= skillState(loc,settings.projectId),
     programs:()=>commands ??= programs(loc,settings.profiles)}
 }
 
@@ -461,7 +463,7 @@ export function inspect(loc: Location, id: string, focus?: string|Map<string,str
   const attempts = atPath(runs,()=>readHistory(runs,base.work,false,running))
   const {entries,history,transfers,journal,failures} = atPath(join(loc.state,'records',id),()=>records(loc,base))
   const part=activeGroup(loc,base,files)
-  const {managed,issues}=installedSkills(loc,base,files)
+  const {managed,issues}=installedSkills(loc,base,files,view.skills())
   const result = evaluate(base,work,files,entries,failures,profiles,view.programs(),attempts,focus,sourceHash,part,managed)
   result.issues.push(...issues,...journal.conflicts)
   const tips = heads(transfers)
@@ -657,9 +659,17 @@ function readDraft(loc:Location,id:string,check:(id:string)=>void,view:ReturnTyp
   return {...work,started:false,revision:digest(work),sourceHash,openQuestions:questions.map(q=>q.id)}
 }
 
+export function checkStamp(last:ReturnType<typeof overview>['data']['lastCheck']) {
+  if (!last) return null
+  if (!('entry' in last)) return {time:last.time,kind:'run',status:last.status}
+  if (last.entry.kind!=='manual') return null
+  return {time:last.time,kind:'manual',status:last.entry.observation.status}
+}
+
 export function status(loc:Location,git=gitState(loc)) {
   const view=projectRead(loc)
   const {projectId}=view.settings
+  const stats=projectStats(projectId)
   const check=checkNames(loc.state)
   const dir = join(loc.state,'work')
   const errors:{id:string,path:string,code:string,message:string,exit:number}[]=[]
@@ -672,12 +682,18 @@ export function status(loc:Location,git=gitState(loc)) {
   function summary(id:string,started:boolean) {
     if (!started) {
       const work = readDraft(loc,id,check,view)
+      stats.draft()
       return {id,goal:work.goal,card:work.card,started:false}
     }
     check(id)
-    const {issues,data} = overview(loc,id,undefined,git,view)
+    const row=overview(loc,id,undefined,git,view)
+    const {issues,data}=row
+    const tip=data.handoff.versions.length===1 ? data.handoff.versions[0] : undefined
+    stats.add(row)
     return {id,goal:data.goal,card:data.card,started:true,summary:data.summary,byWork:data.byWork,claims:data.claims,unattributed:data.unattributed,
       handoff:data.handoff.status,atHandoff:data.atHandoff,reviewSummary:data.reviewSummary,
+      lastCheck:checkStamp(data.lastCheck),lastCheckCurrent:data.lastCheckCurrent,
+      changedCount:data.diff.length,sinceCount:tip?.since.length,snapshotChanged:tip?.snapshotChanged,
       next:data.handoff.next,debts:data.debts,skillChanges:data.skillChanges,parallel:data.parallel,issues}
   }
   const works = []
@@ -685,7 +701,7 @@ export function status(loc:Location,git=gitState(loc)) {
     try {works.push(summary(id,started))}
     catch (error) {unavailable(id,join(dir,id+'.json'),error)}
   }
-  return {projectId,works,...(errors.length ? {incomplete:true,errors} : {})}
+  return {projectId,works,stats:stats.result(!errors.length),...(errors.length ? {incomplete:true,errors} : {})}
 }
 
 // Publish complete records in one filesystem operation. The exclusive

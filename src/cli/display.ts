@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 import { compact } from './diagnostics.js'
 import type { doctor } from '../project/discover.js'
 import type { globalCodex } from '../project/global-skills.js'
-import type { draft, overview, status, storedHistory } from '../project/files.js'
+import { checkStamp, type draft, type overview, type status, type storedHistory } from '../project/files.js'
 import { isConflict, type Reason } from '../core/model.js'
 
 type Diagnosis = ReturnType<typeof doctor>
@@ -165,24 +165,38 @@ const breakdown=(rows:Overview['data']['byWork'])=>rows.map(r=>r.work+' '+progre
 const context:Record<string,string>={current:'Актуален',git_changed:'Изменился Git',
   changed:'Изменён',missing:'Нет передачи',conflict:'Конфликт'}
 
-export function listing(d:Diagnosis,data:List) {
+function statsLine(stats:List['stats']) {
+  if (!('works' in stats)) return 'Статистика недоступна. Нет читаемых работ.'
+  const {works,checks,records,runs}=stats
+  return (stats.complete?'Итого':'Частично')+'  Начато '+works.started+' · Черновики '+works.drafts+
+    ' · Проверки '+progress(checks)+' · Устарело '+(checks.counts.stale ?? 0)+' · Ожидают '+(checks.counts.pending ?? 0)+
+    ' · Без передачи '+works.withoutHandoff+' · Без записи ревью '+works.withoutReview+
+    ' · Наблюдения '+records.manual+' · Запуски '+runs.total+' (повторные '+runs.repeated+')'
+}
+
+export function listing(d:Diagnosis,data:List,brief=false) {
   const lines=header(d)
   if (data.errors) {
     lines.push('','Неполный список. Итоги только по доступным работам.')
     for (const e of data.errors)
       lines.push(line(e.id)+'  '+e.code+'  '+line(e.path)+'  '+line(e.message))
   }
+  lines.push('',statsLine(data.stats))
   if (!data.works.length) return (data.incomplete ? lines : [...lines,'','Работ пока нет.']).join('\n')
-  const rows=[['ID','Сейчас','Состояние','Контекст','При передаче']]
+  const rows=[['ID','Сейчас','Состояние','Контекст','При передаче','Последняя проверка']]
   const notes:string[]=[]
+  const byCode=new Map<string,string[]>()
   const groups=new Set<string>()
   let blocked=0,debts=0,overdue=0
   for (const w of data.works) {
     if (!w.summary) {
-      rows.push([w.id,'—','Черновик','—','—'])
+      rows.push([w.id,'—','Черновик','—','—','—'])
       continue
     }
-    rows.push([w.id,progress(w.summary),state(w.summary,w.issues),context[w.handoff],w.atHandoff?progress(w.atHandoff):'—'])
+    const past=w.atHandoff?progress(w.atHandoff):w.handoff==='missing'?'—':'н/д'
+    const last=w.lastCheck?w.lastCheck.status+(w.lastCheckCurrent?'':brief?'*':' (другой снимок)'):'—'
+    const info=brief && w.snapshotChanged?'Снимок изменён':context[w.handoff]
+    rows.push([w.id,progress(w.summary),state(w.summary,w.issues),info,past,last])
     if (w.byWork.length>1) notes.push(w.id+'  По требованиям  '+breakdown(w.byWork))
     if (w.parallel) groups.add(w.parallel.id)
     if (w.unattributed.length) notes.push(w.id+'  Вклад не подтверждён отдельно для '+w.unattributed.join(', '))
@@ -190,9 +204,28 @@ export function listing(d:Diagnosis,data:List) {
     overdue+=w.debts.filter(b=>b.overdue).length
     if (w.issues.length) {
       blocked++
-      notes.push(w.id+'  '+[...new Set(w.issues.map(i=>i.code))].join(', '))
+      const codes=new Set(w.issues.map(i=>i.code))
+      if (!brief) notes.push(w.id+'  '+[...codes].join(', '))
+      else for (const code of codes) {
+        const ids=byCode.get(code) ?? []
+        ids.push(w.id)
+        byCode.set(code,ids)
+      }
     }
   }
+  // Merge only identical lists of work IDs. Keep each code and its exact scope.
+  const scopes=new Map<string,string[]>()
+  for (const code of [...byCode.keys()].sort()) {
+    const ids=byCode.get(code)!.join(', ')
+    const codes=scopes.get(ids) ?? []
+    codes.push(code)
+    scopes.set(ids,codes)
+  }
+  for (const [ids,codes] of scopes) notes.push(codes.join(', ')+'  '+ids)
+  if (brief && data.works.some(w=>w.lastCheckCurrent===false))
+    notes.push('* Последняя проверка относится к другому снимку.')
+  if (data.works.some(w=>w.summary && w.handoff!=='missing' && !w.atHandoff))
+    notes.push('н/д  Нет однозначной сводки при передаче.')
   lines.push('',table(rows),'','Заблокировано работ  '+blocked+'  ·  Долги  '+debts+
     (overdue?' (просрочено '+overdue+')':'')+'  ·  Параллельные группы  '+groups.size,...notes)
   if (data.works.some(w=>w.handoff==='git_changed'))
@@ -232,7 +265,15 @@ export function detail(view:Overview,task?:string) {
   else lines.push('Нет сохранённого ревью.')
   if (d.blockers.length) lines.push('Подробности блокировок  resume '+(task ?? d.id)+' --section blockers')
   if (task) lines.push('Проверить задачу  verify '+task+'  ·  Всё требование  verify '+d.id)
+  const last=checkStamp(d.lastCheck)
+  lines.push(last?'Последняя проверка  '+last.kind+'  '+last.status+'  '+line(last.time):'Нет записей проверок для этой области работы.')
   if (d.lastCheckCurrent===false) lines.push('Последняя проверка относится к другому снимку.')
+  const only=h.versions.length===1 ? h.versions[0] : undefined
+  lines.push('Изменено файлов от базы  '+d.diff.length+(only?'  ·  С передачи  '+only.since.length:''))
+  const checked=d.lastCheck && 'entry' in d.lastCheck && d.lastCheck.entry.kind==='manual' ?
+    d.lastCheck.entry.snapshot : d.lastCheck?.snapshot
+  if (last && d.lastCheckCurrent===false && (!only || only.snapshot!==checked))
+    lines.push('Сравнение с последней проверкой недоступно. Точный список изменений после неё неизвестен.')
   if (h.status==='git_changed') {
     const before=h.versions[0].git, now=d.git
     const changes:string[]=[]

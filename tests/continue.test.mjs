@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { cpSync, copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { audit } from '../dist/project/audit.js'
@@ -81,6 +81,7 @@ test('AT-10: CLI sessions recover exact test, constraints, debt, remaining work 
   assert.equal(record({...msg,parents:[stored.data.recordId]}).exit,1)
   unlinkSync(join(f.loc.state,'runs',saveId,'000001.json'))
   assert.equal(call(['resume',saveId]).data.atHandoff,null)
+  assert.match(spawnSync(process.execPath,[cli,...f.args,'status','--brief'],{encoding:'utf8'}).stdout,/Нет однозначной сводки/)
   assert.deepEqual(call(['resume',saveId]).data.handoff.versions[0].missingRuns,[attempt.runId])
 })
 
@@ -124,7 +125,11 @@ test('AT-11/27: merged branches require explicit reconciliation and cannot silen
   assert.equal(view.data.atHandoff,null)
   assert.deepEqual(view.data.handoff.heads,[left,right].sort())
   assert.equal(view.data.handoff.next,undefined)
-  assert.equal(run([...f.args,'status']).exit,3)
+  const list=run([...f.args,'status'])
+  assert.equal(list.exit,3)
+  assert.equal(list.data.stats.works.handoffConflicts,1)
+  assert.equal(list.data.stats.works.withoutHandoff,0)
+  assert.equal(list.data.stats.records.handoff,3)
   assert.equal(audit(f.loc,f.owner).exit,1)
   assert.equal(send(f,handoff(snap,[left])).exit,3)
   const combined=handoff(snap,[left,right])
