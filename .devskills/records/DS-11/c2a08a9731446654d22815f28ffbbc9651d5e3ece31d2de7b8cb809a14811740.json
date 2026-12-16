@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "c2a08a9731446654d22815f28ffbbc9651d5e3ece31d2de7b8cb809a14811740",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-11",
+  "time": "2026-12-16T01:16:06.140Z",
+  "author": "Codex",
+  "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+    "observation": {
+      "criterion": "AC-1",
+      "status": "passed",
+      "observed": "В независимых сессиях Codex аудит без поручения оставил manual и claim. При поручении записал одно замечание к ссылке FIX-1. Следующая сессия без чата и передачи восстановила ошибку при 1/1. Тесты подтвердили BLOCKER после правки, пустого ревью и при сокращении, включая общее требование и изоляцию соседней задачи."
+    }
+  }
+}

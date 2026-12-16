@@ -173,6 +173,7 @@ export function audit(loc: Location, owner: string) {
 export function diagnose(loc: Location) {
   const issues = []
   const claims = []
+  const diagnostics = []
   // A single diagnostic invocation shares one tree and one set of parsed bases.
   // Never reuse them in the two independent reads of the required audit.
   const ids = workIds(loc)
@@ -184,11 +185,12 @@ export function diagnose(loc: Location) {
     for (const task of new Set(data.claims.map(c => c.task))) {
       const check = verify(loc,id,task,false,view,bases)
       issues.push(...check.issues)
+      diagnostics.push({work:id,task,issues:check.issues})
       rows.push(...check.data.outcomes)
       claims.push({work:id,task,summary:check.data.summary,byWork:check.data.byWork,parallel:check.data.parallel})
     }
   }
   if (!claims.length) issues.push(reason('EMPTY_SCOPE','','Нет заявлений о завершении'))
   const {summary,byWork}=totals(rows)
-  return {issues,claims,summary,byWork}
+  return {issues,claims,summary,byWork,diagnostics}
 }

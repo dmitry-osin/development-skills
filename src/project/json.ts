@@ -3,11 +3,11 @@ import { dirname, resolve } from 'node:path'
 import { Failure, requireData } from '../core/model.js'
 
 // Reject links, including junctions and dangling links, before touching managed paths.
-export function plainPath(path: string) {
+export function plainPath(path: string,hint='') {
   let current = resolve(path)
   while (true) {
     const stat = lstatSync(current, {throwIfNoEntry: false})
-    requireData(!stat?.isSymbolicLink(), 'Ссылка в пути: ' + current)
+    requireData(!stat?.isSymbolicLink(), 'Ссылка в пути: ' + current + hint)
     const parent = dirname(current)
     if (parent === current) return
     current = parent

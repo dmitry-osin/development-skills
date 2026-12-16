@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "9822273effeff41275949ed9e8e19b740cb6314a5c080d21aae99c3e5385aa5d",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-11",
+  "time": "2026-12-16T01:16:06.416Z",
+  "author": "Codex",
+  "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+    "observation": {
+      "criterion": "AC-3",
+      "status": "passed",
+      "observed": "Внешний каталог проверен напрямую, через collect --input и при ошибках пути. Ссылка отвергнута. На цепочке из четырёх заявлений 20 строк STALE сведены к восьми при прежних 24 причинах JSON и коде 1. Для отзыва e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93 / 83afa3d3083572d86daf343cf4b795de85e3c7bfb7588b51061ab3826dd8797a подтверждена пара версий в STALE запуска GGD-092."
+    }
+  }
+}

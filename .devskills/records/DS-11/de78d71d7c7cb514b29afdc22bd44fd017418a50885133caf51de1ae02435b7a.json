@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "de78d71d7c7cb514b29afdc22bd44fd017418a50885133caf51de1ae02435b7a",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-11",
+  "time": "2026-12-16T01:16:06.278Z",
+  "author": "Codex",
+  "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+    "observation": {
+      "criterion": "AC-2",
+      "status": "passed",
+      "observed": "Все пять навыков прошли quick_validate и сравнение установок для Codex и Claude. Отдельное разрешение на учебный Feedback дало одну запись. В тесте повтор вернул duplicate, хеш ревью и блокировка сохранились. Клиент Claude не запускался."
+    }
+  }
+}

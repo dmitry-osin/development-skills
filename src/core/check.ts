@@ -3,7 +3,7 @@ import { contribution, failedBefore, manualBefore, manualKey, type Failures } fr
 import type { Partition } from './parallel.js'
 import { closure, digest, obligations, requireData, type Profile, reason, type Baseline, type Entry, type Manifest, type Reason, type Work } from './model.js'
 
-export const version = '0.2.0-rc.12'
+export const version = '0.2.0-rc.13'
 export const environment = [process.platform, process.arch, process.version, version].join('/')
 
 export function changes(before: Manifest, after: Manifest) {
@@ -110,7 +110,13 @@ export function evaluate(base: Baseline, work: Work, files: Manifest, entries: E
       status = assess(history,snapshot,environment,digest(cmd ?? null))
       if (status !== 'passed') {
         const detail = latest?.detail ?? 'Проверка не запускалась'
-        if (status==='stale') problem('STALE','Изменился снимок, команда или среда. Повторите проверку')
+        if (status==='stale') {
+          const previous=latest?.environment
+          const change=previous && previous!==environment && /^[\w.+/-]{1,160}$/.test(previous)
+            ? 'Изменилась среда запуска '+previous+' → '+environment
+            : 'Изменился снимок, команда или среда'
+          problem('STALE',change+'. Повторите проверку')
+        }
         else if (reported?.status==='passed')
           problem(status.toUpperCase(), 'Случай '+o.case+' прошёл, весь запуск не засчитан ('+status+'). '+detail)
         else problem(status.toUpperCase(), reported ? reported.id+' — '+reported.observed : detail)

@@ -8,6 +8,34 @@ type Overview = ReturnType<typeof overview>
 type List = ReturnType<typeof status>
 type Summary = Overview['data']['summary']
 
+// Project a verified scope. Never infer a pass or reuse evidence across work IDs.
+export function section(data:Overview['data'],name:string) {
+  const {id,task,snapshot,summary,reviewSummary,blockers,handoff}=data
+  const common={id,task,snapshot,summary,reviewSummary,blockerCount:blockers.length}
+  if (name==='blockers') return {...common,blockers}
+  if (name==='handoff') {
+    const versions=handoff.versions.map(({since,runs,git,...tip})=>
+      ({...tip,sinceCount:since.length,runCount:runs.length}))
+    return {...common,handoff:{...handoff,versions}}
+  }
+  const manual=[]
+  type Item={key:string,task:string,status:string,criterion:string,case?:string}
+  const commands=new Map<string,{work:string,profile:string,check:string,items:Item[]}>()
+  for (const o of data.outcomes) {
+    if (o.status==='passed') continue
+    const {work,key,task,status,criterion}=o
+    if (o.type==='manual') {
+      manual.push({work,key,task,status,criterion,procedure:o.procedure,artifact:o.artifact})
+      continue
+    }
+    const profile=o.profile!,check=o.check!
+    const group=[work,profile,check].join('/')
+    if (!commands.has(group)) commands.set(group,{work,profile,check,items:[]})
+    commands.get(group)!.items.push({key,task,status,criterion,case:o.case})
+  }
+  return {...common,manual,commands:[...commands.values()]}
+}
+
 // Keep project-provided text on a single terminal line.
 function line(text:string) {
   return text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g,' ').replace(/\s+/g,' ').trim()
@@ -75,6 +103,27 @@ function table(rows:string[][]) {
 }
 
 const progress=(s:Summary)=>s.passed+'/'+s.total
+export function auditText(data:{summary:Summary},rows:{work:string,task:string,issues:Reason[]}[]) {
+  const groups=new Map<string,{label:string,tasks:Set<string>}>()
+  for (const {work,task,issues} of rows) {
+    for (const {code,ref,message} of issues) {
+      // Only remove the dependency path for obligation-level diagnostics.
+      const detail=['STALE','MISSING_OBSERVATION','PENDING','UNAVAILABLE','FAILED','DUPLICATE','MISSING_ARTIFACT'].includes(code)
+        ? message.replace(/^[\w-]+(?: → [\w-]+)* — /,'') : message
+      const key=JSON.stringify([work,code,ref,detail])
+      const group=groups.get(key) ?? {label:line([work,code,ref,detail].join(' ')),tasks:new Set<string>()}
+      group.tasks.add(task)
+      groups.set(key,group)
+    }
+  }
+  const lines=['audit --done  '+(groups.size?'blocked':'diagnostic_only')+'  ·  Проверки '+progress(data.summary)+
+    '  ·  Заявлений '+rows.length]
+  lines.push('Область  '+rows.map(r=>r.work+'/'+r.task).sort().join(', '))
+  for (const {label,tasks} of [...groups.values()].sort((a,b)=>a.label.localeCompare(b.label)))
+    lines.push(label+'  ['+[...tasks].sort().join(', ')+']')
+  lines.push('Заявления и полные цепочки причин  audit --done --json')
+  return lines.join('\n')
+}
 const breakdown=(rows:Overview['data']['byWork'])=>rows.map(r=>r.work+' '+progress(r.summary)).join('  ·  ')
 const context:Record<string,string>={current:'Актуален',git_changed:'Изменился Git',
   changed:'Изменён',missing:'Нет передачи',conflict:'Конфликт'}
@@ -126,6 +175,9 @@ export function detail(view:Overview,task?:string) {
   const lines=[d.id+(task?' / '+task:'')+'  ·  '+state(d.summary,issues)+'  ·  Проверки '+progress(d.summary),
     line(d.goal),'Контекст  '+context[h.status]+' ('+h.status+')']
   if (d.byWork.length>1) lines.push('По требованиям  '+breakdown(d.byWork))
+  if (d.reviewSummary.total) lines.push('Ревью на текущем снимке  '+d.reviewSummary.current+'/'+d.reviewSummary.total+
+    '  ·  Сохранено замечаний  '+d.reviewSummary.findings)
+  if (d.blockers.length) lines.push('Подробности блокировок  resume '+(task ?? d.id)+' --section blockers')
   if (task) lines.push('Проверить задачу  verify '+task+'  ·  Всё требование  verify '+d.id)
   if (d.lastCheckCurrent===false) lines.push('Последняя проверка относится к другому снимку.')
   if (h.status==='git_changed') {

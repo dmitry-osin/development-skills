@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import { digest, failureOf, identifier, isConflict, nonempty, reason, requireData, verdictExit, type Reason } from '../core/model.js'
 import { install } from '../project/install.js'
 import { gitState } from '../project/git.js'
-import { diagnosis, listing, detail, draftText } from './display.js'
+import { diagnosis, listing, detail, draftText, section, auditText } from './display.js'
 import { addFeedback, collectFeedback, feedbackSources } from '../project/feedback.js'
 import { discover, doctor } from '../project/discover.js'
 import { parallel, resolveSelection, verify, overview, status, draft, readJson, record, start } from '../project/files.js'
@@ -26,6 +26,7 @@ const help = [
   '  resume ID --start       Зафиксировать исходные файлы до правки',
   '    ID работы не может совпадать с ID вложенной задачи. Для проверки без реализации укажите kind=verification в задаче.',
   '  resume ID [--brief]     Контекст работы или задачи. links сохраняют область, parent.verify проверяет всё требование.',
+  '  resume ID --section blockers|handoff|checks    Записи блокировок, передача или непройденные проверки без истории',
   '  parallel ID ID... [--apply PLAN_ID]   Объединить начатые работы для раздельной проверки',
   '  parallel --clear [--apply PLAN_ID]   Вернуть проверку всего дерева',
   '  record ID --input FILE [--author NAME]   Запись или передача контекста (- для stdin)',
@@ -71,7 +72,7 @@ function report(exit: number, result: string, data: unknown, reasons: Reason[] =
 async function main() {
   const {values, positionals, tokens} = parseArgs({args, allowPositionals: true, tokens:true, options: {
     cli:{type:'string'}, brief:{type:'boolean'}, version:{type:'boolean'}, author:{type:'string'}, agents:{type:'string'}, root: {type: 'string'}, state: {type: 'string'}, json: {type: 'boolean'},
-    help: {type: 'boolean', short: 'h'}, required: {type: 'boolean'},
+    help: {type: 'boolean', short: 'h'}, required: {type: 'boolean'}, section:{type:'string'},
     done:{type:'boolean'},task:{type:'string'},check:{type:'string'},profile:{type:'string'},
     repeat:{type:'boolean'},analysis:{type:'string'},
     start: {type: 'boolean'}, clear:{type:'boolean'}, input: {type: 'string'}, apply: {type: 'string'}
@@ -91,7 +92,7 @@ async function main() {
   }
   const [action,id] = positionals
   const options = new Map([
-    ['doctor',['brief']], ['init',['apply','agents']], ['update',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief']], ['record',['input','author']], ['status',[]],
+    ['doctor',['brief']], ['init',['apply','agents']], ['update',['apply','agents']], ['uninstall',['apply','agents']], ['resume',['start','brief','section']], ['record',['input','author']], ['status',[]],
     ['board',['cli','input','apply']],['import',['input','apply']],['release',['input']],
     ['verify',['task','brief']], ['audit',['required','done']], ['feedback',['input','brief']],
     ['parallel',['clear','apply']],
@@ -113,7 +114,8 @@ async function main() {
   }
   if (action==='feedback') {
     if (id==='collect') {
-      requireData(values.root===undefined && values.state===undefined,'Передавайте проекты явно после collect')
+      requireData(values.root===undefined && values.state===undefined,
+        'Укажите корни после collect. Для внешнего состояния используйте feedback collect --input FILE с массивом объектов root и state или --root PATH --state PATH feedback list')
       const roots = positionals.slice(2)
       requireData((values.input!==undefined)!==(roots.length>0),'Укажите каталоги проектов или --input FILE')
       const sources = feedbackSources(roots.length ? roots.map(root=>({root})) : input())
@@ -139,8 +141,9 @@ async function main() {
     requireData(!!values.required !== !!values.done, 'Выберите --required или --done')
     if (values.done) {
       command = 'audit --done'
-      const {issues,...data} = diagnose(discover(values.root,values.state).loc)
-      return report(verdictExit(issues),issues.length ? 'blocked' : 'diagnostic_only',data,issues)
+      const {issues,diagnostics,...data} = diagnose(discover(values.root,values.state).loc)
+      return report(verdictExit(issues),issues.length ? 'blocked' : 'diagnostic_only',data,issues,
+        diagnostics.length ? ()=>auditText(data,diagnostics) : undefined)
     }
     command = 'audit --required'
     const owner = installedAuthority()
@@ -192,6 +195,9 @@ async function main() {
         [reason(attempt.status.toUpperCase(),attempt.runId,attempt.detail)])
   }
   requireData(!(values.start && values.brief),'Краткий контекст доступен после начала работы')
+  if (values.section!==undefined)
+    requireData(!values.start && !values.brief && ['blockers','handoff','checks'].includes(values.section),
+      'Выберите --section blockers, handoff или checks без --start и --brief')
   if (values.start) return report(0, 'started', start(loc,id))
   if (action === 'record') {
     return report(0, 'recorded', record(loc,id,input(),values.author))
@@ -205,6 +211,7 @@ async function main() {
   if (action==='resume' || action==='status') {
     const {issues,data} = overview(loc,selected.work,selected.task)
     const conflict = issues.some(isConflict)
+    if (values.section) return report(conflict?3:0,'section',section(data,values.section),issues)
     if (values.brief) {
       const {id,task,goal,revision,snapshot,summary,byWork,blockers,handoff,lastCheck,lastCheckCurrent,debts} = data
       const key=task ?? id
@@ -212,12 +219,13 @@ async function main() {
       const parent=task ? {id,verify:'verify '+id} : undefined
       const tip=handoff.versions.length===1 ? handoff.versions[0] : undefined
       const common={id,task,revision,snapshot,summary,links,parent,lastCheckCurrent,
+        reviewSummary:data.reviewSummary,blockerCount:blockers.length,
         changedCount:data.diff.length,sinceCount:tip?.since.length,handoffTask:tip?.task}
       const eol = data.checkoutEol
       const checkoutEol = eol && {lf:eol.lf.length,crlf:eol.crlf.length,
         hint:'Окончания строк отличаются от передачи. Ожидаемые пути см. в resume '+key+' --json, data.checkoutEol'}
       const short = {...common,goal,byWork,next:handoff.next,since:tip?.since,checkoutEol,unattributed:data.unattributed,skillChanges:data.skillChanges,parallel:data.parallel,blockers:blockers.map(b=>b.hash),
-        handoff:{status:handoff.status,next:handoff.next},lastCheck,debts}
+        handoff:{status:handoff.status,next:handoff.next,heads:handoff.heads},lastCheck,debts}
       const argsSize = (value:unknown)=>Buffer.byteLength(JSON.stringify(value,null,2))
       if (argsSize([short,issues])<12000)
         return report(conflict?3:0,'brief',short,issues)
@@ -227,7 +235,7 @@ async function main() {
         lastCheck.entry.kind==='manual' ? lastCheck.entry.observation.status : undefined : lastCheck.status)
       return report(conflict?3:0,'brief',{...common,next,lastStatus,workCount:byWork.length,checkoutEol,truncated:true,
         handoff:handoff.status,blockers:blockers.slice(0,8).map(b=>b.hash),
-        blockerCount:blockers.length,issueCount:issues.length,codes,debtCount:debts.length,unattributedCount:data.unattributed.length},
+        issueCount:issues.length,codes,debtCount:debts.length,unattributedCount:data.unattributed.length},
         codes.map(code=>reason(code,key,'См. status '+key)))
     }
     return report(conflict?3:0,conflict?'conflict':'overview',data,issues,

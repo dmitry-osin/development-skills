@@ -31,7 +31,7 @@ export function location(rootArg: string, stateArg?: string) {
   const root = realpathSync.native(resolve(nonempty(rootArg, '--root')))
   requireData(lstatSync(root).isDirectory(), 'Корень должен быть каталогом')
   const state = stateArg === undefined ? join(root, '.devskills') : resolve(nonempty(stateArg, '--state'))
-  plainPath(state)
+  plainPath(state,stateArg===undefined ? '' : '. Для --state укажите физический путь без ссылок в родительских каталогах')
   requireData(!stateArg || (!inside(root, state) && !inside(state, root)),
     'Внешний каталог состояния и проект не должны пересекаться')
   return {root, state, external: stateArg !== undefined}
@@ -40,7 +40,15 @@ export function location(rootArg: string, stateArg?: string) {
 export type Location = ReturnType<typeof location>
 
 export function config(loc: Location) {
-  const config = object(readJson(join(loc.state, 'project.json')),
+  const path = join(loc.state, 'project.json')
+  let input:unknown
+  try { input=readJson(path) }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error
+    throw new Failure(2,'ENOENT','Нет конфигурации '+path+
+      '. Проверьте --root проекта и --state внешнего каталога с project.json. Для feedback collect используйте --input FILE с массивом объектов root и state.',path)
+  }
+  const config = object(input,
     ['schemaVersion', 'projectId', 'root'], 'Конфигурация',['profiles','excludeDirs'])
   requireData(config.root === (loc.external ? loc.root : '.'), 'Состояние принадлежит другому корню')
   return {projectId:identifier(config.projectId),excludeDirs:excludedDirs(config.excludeDirs),
@@ -498,8 +506,15 @@ export function totals(rows:Outcome[]) {
 }
 
 export function verify(loc: Location, id:string, focus?:string, reading=false, view=projectRead(loc), bases?:Map<string,Baseline>) {
+  const reviewSummary={total:0,current:0,findings:0}
   function read(work:string,selection?:string|Map<string,string[]>) {
     const row=inspect(loc,work,selection,reading,view)
+    for (const review of row.data.reviews) {
+      if (!row.paths.has(review.task)) continue
+      reviewSummary.total++
+      if (review.current) reviewSummary.current++
+      reviewSummary.findings+=review.findings.length
+    }
     if (reading && existsSync(join(loc.state,'runs',work,'.running')))
       row.issues.push(reason('RUN_CONFLICT',work,'Проверка выполняется или была прервана'))
     return row
@@ -517,7 +532,7 @@ export function verify(loc: Location, id:string, focus?:string, reading=false, v
       for (const issue of other.issues)
         result.issues.push(reason(issue.code,link.id + '/' + issue.ref,issue.message))
     }
-    return {...result,data:{...result.data,...totals(outcomes),blockers,related}}
+    return {...result,data:{...result.data,...totals(outcomes),blockers,related,reviewSummary}}
   } catch (error) {
     const {exit,code,message,path}=failureOf(error)
     throw new Failure(exit,code,'Неполная область связанных требований для '+id+'. '+message,path)

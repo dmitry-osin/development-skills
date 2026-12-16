@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "f72804ba94c1d09f3993149ed64a17415b930e0737dac676d00d781c9634997f",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-11",
+  "time": "2026-12-16T01:16:06.703Z",
+  "author": "Codex",
+  "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+    "observation": {
+      "criterion": "AC-5",
+      "status": "passed",
+      "observed": "См. reports/s7-s11-windows.md. Сравнение отдельных установок на учебной цепочке и чтение GGD-092 на rc.12 → rc.13 → rc.12 дали ожидаемые результаты без изменения входов. npm test 159/159. Автономный check:p0 159/159, пилот 8/8, C и D отвергли потерю повтора. git diff HEAD --check и git diff --cached --check чисты."
+    }
+  }
+}

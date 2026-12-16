@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "c0d999f83b1cfe499cd5d7d5cdccb3b3a2e89c0ea3c269c09dc787d0ec121343",
+  "projectId": "e19dbbcd-e2a0-4679-8413-a4bc1f5b8a93",
+  "workId": "DS-11",
+  "time": "2026-12-16T01:16:06.556Z",
+  "author": "Codex",
+  "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+  "entry": {
+    "kind": "manual",
+    "snapshot": "412de46640a2c4ec3abbc2e2463b5eab02d5c76d6bbbcd5497c4789b3113bb07",
+    "observation": {
+      "criterion": "AC-4",
+      "status": "passed",
+      "observed": "REGRESS на rc.13 выдаёт 123536 байт полного контекста и 4564 байта плана из восьми ручных проверок и одной команды. Тест с двумя случаями даёт одну команду, два отдельных ручных ключа и повтор после правки. Связанные работы не смешаны."
+    }
+  }
+}
